@@ -5,7 +5,7 @@ import { useKeycloakAuth } from "@/components/auth-provider";
 import { ApiError, useApi } from "@/lib/api";
 
 type Phase = "idle" | "checking" | "direct" | "waiting" | "admitted" |
-  "expired" | "rejected" | "consumed" | "unavailable";
+  "expired" | "rejected" | "consumed" | "unavailable" | "challenge";
 
 export interface WaitingRoomState {
   phase: Phase;
@@ -14,6 +14,7 @@ export interface WaitingRoomState {
   admissionToken?: string;
   expiresAtUnixMs?: number;
   message?: string;
+  challengeSiteKey?: string;
 }
 
 interface JoinResponse {
@@ -41,6 +42,7 @@ export function useWaitingRoom(sessionId?: string, enabled = true) {
   const [state, setState] = useState<WaitingRoomState>(initial);
   const [generation, setGeneration] = useState(0);
   const skippedKey = useRef<string | undefined>(undefined);
+  const challengeToken = useRef<string | undefined>(undefined);
   const subject = auth.tokenParsed?.sub;
 
   useEffect(() => {
@@ -60,6 +62,13 @@ export function useWaitingRoom(sessionId?: string, enabled = true) {
     };
     const unavailable = (cause: unknown, id?: string) => {
       if (stopped || controller.signal.aborted) return;
+      if (cause instanceof ApiError && cause.code === "WAITING_ROOM_CHALLENGE_REQUIRED") {
+        const siteKey = (cause.rawProblem as { siteKey?: unknown } | undefined)?.siteKey;
+        challengeToken.current = undefined;
+        update({ phase: "challenge", challengeSiteKey: typeof siteKey === "string" ? siteKey : undefined,
+          message: "Xác minh để tiếp tục vào hàng chờ." });
+        return;
+      }
       if (cause instanceof ApiError && ["WAITING_ROOM_CLOSED", "SALES_WINDOW_CLOSED"].includes(cause.code ?? "")) {
         sessionStorage.removeItem(key);
         update({ phase: "rejected", message: "Suất diễn đã hết vé hoặc ngừng bán." });
@@ -100,8 +109,11 @@ export function useWaitingRoom(sessionId?: string, enabled = true) {
     };
     const join = async () => {
       try {
+        const token = challengeToken.current;
+        challengeToken.current = undefined;
         const { data } = await apiRef.current<JoinResponse>("/api/v1/waiting-room/join", {
           method: "POST", body: JSON.stringify({ eventSessionId: sessionId }), signal: controller.signal,
+          ...(token ? { headers: { "X-Turnstile-Token": token } } : {}),
         });
         if (stopped) return;
         if (data.mode === "Direct") {
@@ -152,5 +164,11 @@ export function useWaitingRoom(sessionId?: string, enabled = true) {
     setState({ phase: "expired", message: "Bạn đã rời hàng chờ." });
   };
 
-  return { ...state, retry, leave };
+  const submitChallenge = (token: string) => {
+    if (!token || state.phase !== "challenge") return;
+    challengeToken.current = token;
+    setGeneration((value) => value + 1);
+  };
+
+  return { ...state, retry, leave, submitChallenge };
 }

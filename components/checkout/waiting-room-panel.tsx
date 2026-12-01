@@ -1,17 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import Script from "next/script";
+import { useCallback, useEffect, useRef } from "react";
 import { Clock3, Ticket, AlertCircle } from "lucide-react";
 import type { WaitingRoomState } from "@/lib/waiting-room";
 
 interface Props extends WaitingRoomState {
   retry(): void;
   leave(): Promise<void>;
+  submitChallenge(token: string): void;
   eventHref?: string;
 }
 
 export function WaitingRoomPanel({ phase, positionEstimate, expiresAtUnixMs,
-  message, retry, leave, eventHref }: Props) {
+  message, challengeSiteKey, retry, leave, submitChallenge, eventHref }: Props) {
   if (phase === "idle" || phase === "direct") return null;
   const waiting = phase === "waiting";
   const admitted = phase === "admitted";
@@ -27,7 +30,8 @@ export function WaitingRoomPanel({ phase, positionEstimate, expiresAtUnixMs,
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-bold text-[#2B212B]">
             {phase === "checking" ? "Đang kiểm tra phòng chờ…" : waiting ? "Bạn đang ở trong hàng chờ" :
-              admitted ? "Đã đến lượt tạo Hold" : phase === "unavailable" ? "Phòng chờ tạm gián đoạn" :
+              admitted ? "Đã đến lượt tạo Hold" : phase === "challenge" ? "Xác minh lượt vào hàng chờ" :
+                phase === "unavailable" ? "Phòng chờ tạm gián đoạn" :
                 phase === "rejected" ? "Suất diễn không còn mở bán" : phase === "consumed" ? "Lượt đã được sử dụng" :
                   "Lượt chờ đã hết hạn"}
           </h2>
@@ -37,6 +41,9 @@ export function WaitingRoomPanel({ phase, positionEstimate, expiresAtUnixMs,
                 ? new Date(expiresAtUnixMs).toLocaleTimeString("vi-VN") : "trong ít phút"}. Lượt này không bảo đảm còn vé.` :
                 message ?? (phase === "checking" ? "Đang nối lại lượt chờ của bạn nếu có." : "")}
           </p>
+          {phase === "challenge" && challengeSiteKey && (
+            <TurnstileChallenge siteKey={challengeSiteKey} onSolved={submitChallenge} />
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             {(phase === "expired" || phase === "unavailable") && (
               <button type="button" onClick={retry}
@@ -59,5 +66,42 @@ export function WaitingRoomPanel({ phase, positionEstimate, expiresAtUnixMs,
         </div>
       </div>
     </section>
+  );
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render(element: HTMLElement, options: { sitekey: string; action: string;
+        callback(token: string): void }): string;
+      remove(widgetId: string): void;
+    };
+  }
+}
+
+function TurnstileChallenge({ siteKey, onSolved }: { siteKey: string; onSolved(token: string): void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const widget = useRef<string | undefined>(undefined);
+  const solved = useRef(onSolved);
+  solved.current = onSolved;
+  const render = useCallback(() => {
+    if (!container.current || widget.current || !window.turnstile) return;
+    widget.current = window.turnstile.render(container.current, {
+      sitekey: siteKey, action: "waiting_room", callback: (token) => solved.current(token),
+    });
+  }, [siteKey]);
+  useEffect(() => {
+    render();
+    return () => {
+      if (widget.current) window.turnstile?.remove(widget.current);
+      widget.current = undefined;
+    };
+  }, [render]);
+  return (
+    <div className="mt-3">
+      <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+        strategy="afterInteractive" onReady={render} />
+      <div ref={container} aria-label="Xác minh khách mua vé" />
+    </div>
   );
 }
