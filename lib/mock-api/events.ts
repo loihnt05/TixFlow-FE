@@ -1,4 +1,5 @@
 import { apiBaseUrl } from "@/lib/public-config";
+import { normalizeEventSlug } from "@/lib/event-slug";
 import { toPublicEvent, type PublicEventDto, type PublicEventPageDto } from "@/lib/catalog";
 import {
   type Event,
@@ -6,13 +7,6 @@ import {
   type EventFilters,
   type PaginatedEvents,
 } from "@/lib/mock/events";
-
-const SLUG_ALIASES: Record<string, string> = {
-  "the-secret-sauce-summit-2026": "the-secret-sauce-summit-2026-the-age-of-builders",
-  "jambox-asia-pillars-music-connection-09": "jamboxxmusicconnection-09",
-  "police-in-love-official-showcase": "police-in-love-md",
-  "sala-saneha-naza": "naza-documentary-screening",
-};
 
 const PUBLIC_API_TIMEOUT_MS = 15_000;
 
@@ -121,8 +115,7 @@ export async function getDiscoveryEvents(): Promise<Event[]> {
 }
 
 export async function getEventBySlug(slug: string): Promise<Event | undefined> {
-  const rawLower = slug.trim().toLowerCase();
-  const normalized = SLUG_ALIASES[rawLower] ?? rawLower;
+  const normalized = normalizeEventSlug(slug);
   const baseUrl = apiBaseUrl();
   if (!baseUrl) throw new BackendUnavailableError("NEXT_PUBLIC_API_URL is not configured.");
 
