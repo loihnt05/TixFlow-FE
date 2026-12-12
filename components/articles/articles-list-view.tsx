@@ -2,31 +2,23 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  Search,
-  X,
-  Heart,
-  Mail,
-  ChevronRight,
-  RotateCcw,
-  Megaphone,
-  QrCode,
-  Ticket,
-  BarChart3,
-  Plus,
-} from "lucide-react";
+import { ChevronRight, RotateCcw, Search, X } from "lucide-react";
 import { BlogTopBar } from "./blog-top-bar";
 import { BlogNavHeader } from "./blog-nav-header";
 import { MainSlider } from "./main-slider";
 import { EditorsPicksSection } from "./editors-picks-section";
 import { BlogFooter } from "./blog-footer";
 import {
+  MagazineSectionHeader,
+  ZipeventEditorialCard,
+  ZipeventHorizontalCard,
+} from "./article-editorial-cards";
+import { ArticlesSidebar } from "./articles-sidebar";
+import {
   getArticles,
   getFeaturedArticles,
   getArticlesByEditorialSection,
   blogSidebarCategories,
-  formatArticleDate,
-  type Article,
 } from "@/lib/mock/articles";
 
 interface ArticlesListViewProps {
@@ -435,147 +427,10 @@ export function ArticlesListView({
           </div>
 
           {/* Right Sticky Sidebar matching blog.zipeventapp.com */}
-          <aside className="space-y-8 lg:sticky lg:top-24">
-            {/* Widget 1: Advertise / Content Marketing Card */}
-            <div>
-              <SidebarWidgetHeader title="ADVERTISE WITH US" />
-              <div className="rounded-xl border border-[#F5E1DA] bg-gradient-to-b from-[#FFF6F2] via-[#FFF9F6] to-[#FFF2EC] p-6 text-center">
-                <div className="text-[11px] font-medium uppercase tracking-widest text-[#ef5360]">
-                  TixFlow Media Studio
-                </div>
-                <h3 className="mt-1 text-base font-semibold tracking-tight text-[#2B212B]">
-                  CONTENT MARKETING
-                </h3>
-                <p className="mt-1 text-xs font-normal text-gray-500">
-                  Promote concerts, exhibitions &amp; brand activations across SEA
-                </p>
-
-                <div className="mt-5 grid grid-cols-2 gap-3 text-center">
-                  <div className="rounded-lg bg-white/90 p-3 shadow-xs">
-                    <Megaphone size={18} className="mx-auto text-[#ef5360]" />
-                    <div className="mt-1.5 text-[10px] font-medium uppercase text-[#2B212B]">
-                      Featured Story
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-white/90 p-3 shadow-xs">
-                    <Ticket size={18} className="mx-auto text-[#ef5360]" />
-                    <div className="mt-1.5 text-[10px] font-medium uppercase text-[#2B212B]">
-                      Ticket Push
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-5 rounded-full bg-[#2B212B] px-4 py-2 text-[11px] font-medium text-white">
-                  media@tixflow.app
-                </div>
-              </div>
-            </div>
-
-            {/* Widget 2: What is TixFlow? */}
-            <div>
-              <SidebarWidgetHeader title="WHAT IS TIXFLOW?" />
-              <p className="text-xs font-normal leading-relaxed text-gray-500">
-                TixFlow connects curious audiences with concerts, arthouse films,
-                immersive art museums, and conferences — powered by instant QR
-                ticketing and real-time venue check-in.
-              </p>
-            </div>
-
-            {/* Widget 3: Our Services & Solutions */}
-            <div>
-              <SidebarWidgetHeader title="OUR SERVICES & SOLUTIONS" />
-              <div className="overflow-hidden rounded-xl bg-gradient-to-b from-[#3A242B] via-[#532E38] to-[#2B1D24] p-6 text-white shadow-md">
-                <div className="text-center">
-                  <h4 className="text-xs font-semibold uppercase tracking-widest text-white">
-                    OUR SERVICES &amp; SOLUTIONS
-                  </h4>
-                  <p className="mt-1 text-[11px] font-normal text-white/70">
-                    End-to-end event technology by TixFlow
-                  </p>
-                </div>
-
-                <div className="mt-5 space-y-3">
-                  <div className="flex items-center gap-3 rounded-lg bg-white/10 px-3.5 py-2.5 backdrop-blur-xs">
-                    <Ticket size={16} className="shrink-0 text-[#ff858f]" />
-                    <div className="text-xs font-normal text-white/95">
-                      Registration &amp; Ticket-Selling System
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-lg bg-white/10 px-3.5 py-2.5 backdrop-blur-xs">
-                    <QrCode size={16} className="shrink-0 text-[#ffb27d]" />
-                    <div className="text-xs font-normal text-white/95">
-                      On-Site QR &amp; Smart Gate Check-In
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 rounded-lg bg-white/10 px-3.5 py-2.5 backdrop-blur-xs">
-                    <BarChart3 size={16} className="shrink-0 text-emerald-300" />
-                    <div className="text-xs font-normal text-white/95">
-                      Live Sales &amp; Audience Analytics
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Widget 4: Quick Tag Links */}
-            <div className="overflow-hidden rounded-xl border border-gray-200/80 bg-[#F4F6F9]">
-              <div className="border-b border-gray-200/70 px-4 py-2.5 text-xs font-semibold text-[#191919]">
-                Popular Event Tags
-              </div>
-              <div className="divide-y divide-gray-200/70 bg-white">
-                <Link
-                  href="/events?category=music"
-                  className="flex items-center justify-between px-4 py-2.5 text-xs font-normal text-gray-600 hover:bg-gray-50 hover:text-[#ef5360]"
-                >
-                  <span>CONCERT</span>
-                  <ChevronRight size={14} className="text-gray-400" />
-                </Link>
-                <Link
-                  href="/events?category=art"
-                  className="flex items-center justify-between px-4 py-2.5 text-xs font-normal text-gray-600 hover:bg-gray-50 hover:text-[#ef5360]"
-                >
-                  <span>EXHIBITION</span>
-                  <ChevronRight size={14} className="text-gray-400" />
-                </Link>
-                <Link
-                  href="/events?category=entertainment"
-                  className="flex items-center justify-between px-4 py-2.5 text-xs font-normal text-gray-600 hover:bg-gray-50 hover:text-[#ef5360]"
-                >
-                  <span>CINEMA &amp; FILM</span>
-                  <ChevronRight size={14} className="text-gray-400" />
-                </Link>
-              </div>
-            </div>
-
-            {/* Widget 5: CATEGORIES List matching blog.zipeventapp.com */}
-            <div>
-              <div className="mb-3 border border-gray-200 py-2 text-center text-[11px] font-semibold uppercase tracking-widest text-[#191919]">
-                CATEGORIES
-              </div>
-              <ul className="divide-y divide-gray-100">
-                {blogSidebarCategories.map((cat) => {
-                  const active =
-                    selectedCategory.toLowerCase() === cat.toLowerCase();
-                  return (
-                    <li key={cat}>
-                      <button
-                        type="button"
-                        onClick={() => selectCategoryAndScroll(cat)}
-                        className={`flex w-full items-center gap-2.5 py-2.5 text-left text-xs transition-colors hover:text-[#ef5360] ${
-                          active
-                            ? "font-semibold text-[#ef5360]"
-                            : "font-normal text-gray-600"
-                        }`}
-                      >
-                        <Plus size={11} className="text-[#ef5360] shrink-0" />
-                        <span>{cat}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </aside>
+          <ArticlesSidebar
+            selectedCategory={selectedCategory}
+            onSelectCategory={selectCategoryAndScroll}
+          />
         </div>
       </div>
 
@@ -584,147 +439,5 @@ export function ArticlesListView({
         <BlogFooter />
       </div>
     </div>
-  );
-}
-
-function MagazineSectionHeader({
-  title,
-  onViewAll,
-}: {
-  title: string;
-  onViewAll?: () => void;
-}) {
-  return (
-    <div className="relative mb-6 flex items-center justify-between border-b border-gray-200 pb-2.5">
-      <h2 className="text-[13.5px] font-semibold uppercase tracking-wider text-[#191919]">
-        {title}
-      </h2>
-      <span className="absolute -bottom-[1px] left-0 h-[2px] w-24 bg-[#ef5360]" />
-
-      {onViewAll && (
-        <button
-          type="button"
-          onClick={onViewAll}
-          className="text-[10.5px] font-normal uppercase tracking-widest text-gray-400 transition-colors hover:text-[#ef5360]"
-        >
-          VIEW ALL
-        </button>
-      )}
-    </div>
-  );
-}
-
-function SidebarWidgetHeader({ title }: { title: string }) {
-  return (
-    <div className="relative mb-4 border-b border-gray-200 pb-2">
-      <h3 className="text-[12px] font-semibold uppercase tracking-wider text-[#191919]">
-        {title}
-      </h3>
-      <span className="absolute -bottom-[1px] left-0 h-[2px] w-16 bg-[#ef5360]" />
-    </div>
-  );
-}
-
-function ZipeventShareBar({ likes = 0 }: { likes?: number }) {
-  return (
-    <div className="mt-3.5 flex items-center justify-center gap-2.5 rounded-full border border-gray-100 px-3 py-1.5 text-[10.5px] text-gray-400">
-      <span className="inline-flex items-center gap-1 pr-2 border-r border-gray-200 text-gray-500">
-        <Heart size={11} className="text-gray-400" />
-        <span>{likes}</span>
-      </span>
-      <span className="font-semibold hover:text-[#191919]">f</span>
-      <span className="font-semibold hover:text-[#191919]">𝕏</span>
-      <span className="text-[9.5px] font-semibold hover:text-[#191919]">LINE</span>
-      <span className="font-semibold hover:text-[#191919]">in</span>
-      <Mail size={11} className="hover:text-[#191919]" />
-    </div>
-  );
-}
-
-function ZipeventEditorialCard({
-  article,
-  compact = false,
-}: {
-  article: Article;
-  compact?: boolean;
-}) {
-  return (
-    <article className="flex flex-col justify-between">
-      <Link href={`/blog/${article.slug}`} className="group block">
-        <div className="relative aspect-[16/10] w-full overflow-hidden bg-gray-100">
-          <img
-            src={article.coverImage}
-            alt={article.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-          />
-          <span className="absolute bottom-0 left-0 bg-[#191919]/90 px-2 py-0.5 text-[9.5px] font-medium uppercase tracking-wider text-white">
-            {article.category}
-          </span>
-        </div>
-
-        <h3
-          className={`mt-3 line-clamp-2 font-semibold leading-snug text-[#191919] transition-colors group-hover:text-[#ef5360] ${
-            compact ? "text-[14px]" : "text-[15px]"
-          }`}
-        >
-          {article.title}
-        </h3>
-
-        <div className="mt-2 flex flex-wrap items-center gap-1 text-[10px] uppercase tracking-wider text-gray-400">
-          <span>BY</span>
-          <span className="font-medium text-[#ef5360]">
-            {article.author.name}
-          </span>
-          <span>•</span>
-          <span>{formatArticleDate(article.publishedAt)}</span>
-          <span>•</span>
-          <span>{article.readMinutes} MINS READ</span>
-        </div>
-      </Link>
-
-      <ZipeventShareBar likes={article.likes ?? 0} />
-    </article>
-  );
-}
-
-function ZipeventHorizontalCard({ article }: { article: Article }) {
-  return (
-    <article className="grid grid-cols-1 gap-4 border-b border-gray-100 pb-6 sm:grid-cols-[230px_1fr] sm:gap-6">
-      <Link
-        href={`/blog/${article.slug}`}
-        className="group relative aspect-[16/10] w-full overflow-hidden bg-gray-100 block"
-      >
-        <img
-          src={article.coverImage}
-          alt={article.title}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-        />
-      </Link>
-
-      <div className="flex flex-col justify-between">
-        <Link href={`/blog/${article.slug}`} className="group block">
-          <h3 className="line-clamp-2 text-[15.5px] font-semibold leading-snug text-[#191919] transition-colors group-hover:text-[#ef5360]">
-            {article.title}
-          </h3>
-
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-wider text-gray-400">
-            <span>BY</span>
-            <span className="font-medium text-[#ef5360]">
-              {article.author.name}
-            </span>
-            <span>•</span>
-            <span>{formatArticleDate(article.publishedAt)}</span>
-            <span>•</span>
-            <span>{article.readMinutes} MINS READ</span>
-          </div>
-        </Link>
-
-        <div className="self-start">
-          <ZipeventShareBar likes={article.likes ?? 0} />
-        </div>
-      </div>
-    </article>
   );
 }
