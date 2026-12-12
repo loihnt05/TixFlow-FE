@@ -13,47 +13,25 @@ import { useKeycloakAuth } from "@/components/auth-provider";
 import { useApi, type CurrentUser } from "@/lib/api";
 import { getEvents } from "@/lib/mock-api/events";
 import type { Event } from "@/lib/mock/events";
-import { keycloakPublicConfig } from "@/lib/public-config";
 import {
   mapTicket,
   type AccountTicket,
   type TicketDto,
   type TicketQrDto,
 } from "@/lib/tickets";
+import {
+  buildKeycloakAccountUrl,
+  DEFAULT_ACCOUNT_PREFERENCES,
+  readAccountPreferences,
+  readSavedFavoriteSlugs,
+  writeAccountPreferences,
+  writeSavedFavoriteSlugs,
+  type AccountOrder,
+  type AccountOrderItem,
+  type AccountPreferences,
+} from "./account-storage";
 
-export interface AccountOrderItem {
-  id?: string;
-  ticketTypeId?: string;
-  ticketTypeNameSnapshot: string;
-  quantity: number;
-  unitPrice?: number;
-  serviceFee?: number;
-  lineTotal?: number;
-}
-
-export interface AccountOrder {
-  id: string;
-  orderNumber: string;
-  status: string;
-  totalAmount: number;
-  currency: string;
-  createdAtUtc: string;
-  eventSessionName?: string;
-  eventName: string;
-  items: AccountOrderItem[];
-}
-
-export interface AccountPreferences {
-  eventAlerts: boolean;
-  personalizedRecommendations: boolean;
-  newsletterOffers: boolean;
-}
-
-const defaultPreferences: AccountPreferences = {
-  eventAlerts: true,
-  personalizedRecommendations: true,
-  newsletterOffers: true,
-};
+export type { AccountOrder, AccountOrderItem, AccountPreferences };
 
 interface AccountContextValue {
   name: string;
@@ -100,43 +78,6 @@ interface AccountContextValue {
 
 const AccountContext = createContext<AccountContextValue | undefined>(undefined);
 
-function readSavedSlugs(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw =
-      window.localStorage.getItem("tixflow-favorites") ??
-      window.localStorage.getItem("zipevent-favorites") ??
-      "[]";
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function preferencesStorageKey(subject: string): string {
-  return `tixflow-account-preferences:${subject || "default"}`;
-}
-
-function readPreferences(subject: string): AccountPreferences {
-  if (typeof window === "undefined") return defaultPreferences;
-  try {
-    const raw = window.localStorage.getItem(preferencesStorageKey(subject));
-    if (!raw) return defaultPreferences;
-    const parsed = JSON.parse(raw) as Partial<AccountPreferences>;
-    return {
-      eventAlerts: typeof parsed.eventAlerts === "boolean" ? parsed.eventAlerts : true,
-      personalizedRecommendations:
-        typeof parsed.personalizedRecommendations === "boolean"
-          ? parsed.personalizedRecommendations
-          : true,
-      newsletterOffers: typeof parsed.newsletterOffers === "boolean" ? parsed.newsletterOffers : true,
-    };
-  } catch {
-    return defaultPreferences;
-  }
-}
-
 export function AccountProvider({ children }: { children: React.ReactNode }) {
   const auth = useKeycloakAuth();
   const api = useApi();
@@ -171,7 +112,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const [eventsLoading, setEventsLoading] = useState(false);
   const [savedSlugs, setSavedSlugs] = useState<string[]>([]);
 
-  const [preferences, setPreferences] = useState<AccountPreferences>(defaultPreferences);
+  const [preferences, setPreferences] = useState<AccountPreferences>(DEFAULT_ACCOUNT_PREFERENCES);
   const [preferencesSaved, setPreferencesSaved] = useState(false);
   const saveFeedbackTimer = useRef<number | undefined>(undefined);
 
@@ -183,26 +124,16 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const isCustomer = profileRole === "Customer" || auth.roles.includes("Customer");
 
   useEffect(() => {
-    try {
-      const config = keycloakPublicConfig();
-      const returnUrl = `${window.location.origin}/account`;
-      setKeycloakAccountUrl(
-        `${config.url}/realms/${encodeURIComponent(config.realm)}/account?referrer=${encodeURIComponent(
-          config.clientId,
-        )}&referrer_uri=${encodeURIComponent(returnUrl)}`,
-      );
-    } catch {
-      setKeycloakAccountUrl(undefined);
-    }
+    setKeycloakAccountUrl(buildKeycloakAccountUrl());
   }, []);
 
   useEffect(() => {
     const subject = oidcSubject || String(auth.tokenParsed?.sub ?? "");
-    setPreferences(readPreferences(subject));
+    setPreferences(readAccountPreferences(subject));
   }, [auth.tokenParsed?.sub, oidcSubject]);
 
   useEffect(() => {
-    const syncFavorites = () => setSavedSlugs(readSavedSlugs());
+    const syncFavorites = () => setSavedSlugs(readSavedFavoriteSlugs());
     syncFavorites();
     window.addEventListener("storage", syncFavorites);
     window.addEventListener("focus", syncFavorites);
@@ -371,11 +302,7 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
   const removeFavorite = useCallback((slug: string) => {
     setSavedSlugs((prev) => {
       const next = prev.filter((item) => item !== slug);
-      try {
-        window.localStorage.setItem("tixflow-favorites", JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
+      writeSavedFavoriteSlugs(next);
       return next;
     });
   }, []);
@@ -384,12 +311,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     (key: keyof AccountPreferences, value: boolean) => {
       setPreferences((prev) => {
         const next = { ...prev, [key]: value };
-        try {
-          const subject = oidcSubject || String(auth.tokenParsed?.sub ?? "");
-          window.localStorage.setItem(preferencesStorageKey(subject), JSON.stringify(next));
-        } catch {
-          // Ignore storage quota errors
-        }
+        const subject = oidcSubject || String(auth.tokenParsed?.sub ?? "");
+        writeAccountPreferences(subject, next);
         return next;
       });
       setPreferencesSaved(true);
