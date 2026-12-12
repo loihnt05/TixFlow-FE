@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   resolveTicketingMode,
   type Event,
@@ -19,12 +19,15 @@ import {
   EventDetailMobileBar,
   EventDetailRelatedSection,
 } from "./event-detail-sidebar";
-import { FreeRegistrationLeftPanel } from "./ticketing/free-registration-panel";
-import { TieredTicketsLeftPanel } from "./ticketing/tiered-tickets-panel";
+import {
+  buildEventCheckoutHref,
+  buildEventThemeVars,
+  buildInitialQuantities,
+  EventTicketingModeSwitcher,
+} from "./event-ticketing-switcher";
 import {
   buildEffectiveRounds,
   buildEffectiveZones,
-  SeatingRoundsLeftPanel,
   type SelectedZoneSeat,
 } from "./ticketing/seating-rounds-panel";
 import { ResaleMarketplacePanel } from "./ticketing/resale-marketplace-panel";
@@ -38,32 +41,6 @@ const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "Asia/Ho_Chi_Minh",
 });
-
-function buildInitialQuantities(event: Event, mode: ReturnType<typeof resolveTicketingMode>) {
-  const init: Record<string, number> = {};
-  event.ticketTypes.forEach((t, idx) => {
-    if (event.defaultSelectedTicketId && t.id === event.defaultSelectedTicketId && t.status === "available") {
-      init[t.id] = t.minPerOrder ?? 1;
-    } else if (
-      mode === "registration" &&
-      !event.requirePromoToUnlock &&
-      idx === 0 &&
-      t.status === "available"
-    ) {
-      init[t.id] = 1;
-    } else if (
-      mode === "seating" &&
-      event.roundBookingType === "tickets" &&
-      idx === 0 &&
-      t.status === "available"
-    ) {
-      init[t.id] = 1;
-    } else {
-      init[t.id] = 0;
-    }
-  });
-  return init;
-}
 
 export function EventDetailView({
   event,
@@ -96,7 +73,7 @@ export function EventDetailView({
 
   // Ticket quantities & add-ons & promo state
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
-    buildInitialQuantities(event, mode)
+    buildInitialQuantities(event, mode),
   );
   const [selectedAddons, setSelectedAddons] = useState<Record<string, string[]>>({});
   const [appliedPromo, setAppliedPromo] = useState<PromoCodeRule | null>(null);
@@ -106,9 +83,7 @@ export function EventDetailView({
   const effectiveZones = useMemo(() => buildEffectiveZones(event), [event]);
   const [seatingStep, setSeatingStep] = useState<"round" | "seats">("round");
   const [selectedRound, setSelectedRound] = useState<EventRound>(effectiveRounds[0]);
-  const [activeZoneId, setActiveZoneId] = useState<string>(
-    effectiveZones[0]?.id ?? "A1"
-  );
+  const [activeZoneId, setActiveZoneId] = useState<string>(effectiveZones[0]?.id ?? "A1");
   const [selectedZoneSeats, setSelectedZoneSeats] = useState<SelectedZoneSeat[]>([]);
 
   // Reset state if navigating between event slugs client-side
@@ -126,7 +101,7 @@ export function EventDetailView({
   useEffect(() => {
     try {
       const saved = new Set<string>(
-        JSON.parse(localStorage.getItem("tixflow-favorites") ?? "[]") as string[]
+        JSON.parse(localStorage.getItem("tixflow-favorites") ?? "[]") as string[],
       );
       setFavorite(saved.has(event.slug));
     } catch {
@@ -145,7 +120,7 @@ export function EventDetailView({
 
   function toggleFavorite() {
     const saved = new Set<string>(
-      JSON.parse(localStorage.getItem("tixflow-favorites") ?? "[]") as string[]
+      JSON.parse(localStorage.getItem("tixflow-favorites") ?? "[]") as string[],
     );
     if (saved.has(event.slug)) saved.delete(event.slug);
     else saved.add(event.slug);
@@ -218,10 +193,7 @@ export function EventDetailView({
   const subtotal =
     mode === "seating" && !isTimeslotTicketsMode
       ? selectedZoneSeats.reduce((sum, s) => sum + s.price, 0)
-      : event.ticketTypes.reduce(
-          (sum, t) => sum + t.price * (quantities[t.id] ?? 0),
-          0
-        );
+      : event.ticketTypes.reduce((sum, t) => sum + t.price * (quantities[t.id] ?? 0), 0);
 
   const discountAmount = useMemo(() => {
     if (!appliedPromo || subtotal <= 0) return 0;
@@ -239,114 +211,31 @@ export function EventDetailView({
       ? netAfterPromo * (1 + vatRate)
       : netAfterPromo;
 
-  // Build Checkout URL preserving full backend hold/checkout compatibility + multi-item/round/seat metadata
-  const checkoutHref = useMemo(() => {
-    const params = new URLSearchParams();
-    params.set("event", event.slug);
+  const checkoutHref = useMemo(
+    () =>
+      buildEventCheckoutHref({
+        event,
+        mode,
+        isTimeslotTicketsMode,
+        quantities,
+        appliedPromo,
+        selectedAddons,
+        selectedRound,
+        selectedZoneSeats,
+      }),
+    [
+      event,
+      mode,
+      isTimeslotTicketsMode,
+      quantities,
+      appliedPromo,
+      selectedAddons,
+      selectedRound,
+      selectedZoneSeats,
+    ],
+  );
 
-    if (mode === "seating" && !isTimeslotTicketsMode) {
-      const primaryTicketId =
-        selectedZoneSeats[0]?.ticketTypeId ?? event.ticketTypes[0]?.id ?? "";
-      params.set("ticket", primaryTicketId);
-      params.set("quantity", String(Math.max(1, selectedZoneSeats.length)));
-      if (selectedRound.sessionId) {
-        params.set("sessionId", selectedRound.sessionId);
-      }
-      params.set(
-        "round",
-        `${selectedRound.date} · ${selectedRound.startTime}-${selectedRound.endTime}`
-      );
-      if (selectedZoneSeats.length > 0) {
-        const backendIds = selectedZoneSeats
-          .map((s) => s.seatId)
-          .filter((id): id is string => Boolean(id));
-        if (backendIds.length > 0) {
-          params.set("seats", backendIds.join(","));
-        }
-        params.set(
-          "seatLabels",
-          selectedZoneSeats.map((s) => `${s.zoneId}-${s.seatLabel}`).join(",")
-        );
-        params.set("zone", selectedZoneSeats[0].zoneId);
-      }
-      return `/checkout?${params.toString()}`;
-    }
-
-    const activeEntries = event.ticketTypes
-      .map((t) => ({ ticket: t, qty: quantities[t.id] ?? 0 }))
-      .filter((entry) => entry.qty > 0);
-
-    const primary = activeEntries[0];
-    params.set("ticket", primary?.ticket.id ?? event.ticketTypes[0]?.id ?? "");
-    params.set("quantity", String(primary?.qty ?? 1));
-
-    if (mode === "seating" && isTimeslotTicketsMode) {
-      if (selectedRound.sessionId) {
-        params.set("sessionId", selectedRound.sessionId);
-      }
-      params.set(
-        "round",
-        `${selectedRound.date} · ${selectedRound.startTime}-${selectedRound.endTime}`
-      );
-    }
-
-    if (activeEntries.length > 0) {
-      params.set(
-        "items",
-        activeEntries.map((e) => `${e.ticket.id}:${e.qty}`).join(",")
-      );
-    }
-    if (appliedPromo) {
-      params.set("promo", appliedPromo.code);
-    }
-    const addonNames = Object.entries(selectedAddons).flatMap(([tId, aIds]) => {
-      const t = event.ticketTypes.find((cand) => cand.id === tId);
-      return aIds
-        .map((id) => t?.addons?.find((a) => a.id === id)?.name)
-        .filter((n): n is string => Boolean(n));
-    });
-    if (addonNames.length > 0) {
-      params.set("addons", addonNames.join(" | "));
-    }
-
-    return `/checkout?${params.toString()}`;
-  }, [
-    event.slug,
-    event.ticketTypes,
-    mode,
-    isTimeslotTicketsMode,
-    quantities,
-    appliedPromo,
-    selectedAddons,
-    selectedRound,
-    selectedZoneSeats,
-  ]);
-
-  // Per-Event Custom Zipevent Theme & Wallpaper Skin Engine
-  const isDarkTheme = event.theme?.mode === "dark";
-  const primaryColor = event.theme?.primaryColor ?? "#ef5360";
-  const primaryHover = event.theme?.primaryHover ?? "#ec3746";
-  const btnTextColor = event.theme?.buttonTextColor ?? "#ffffff";
-  const softBgColor = event.theme?.softBgColor ?? "#FFF0F1";
-  const pageBgColor =
-    event.theme?.pageBgColor ?? (isDarkTheme ? "#000000" : "#F6F6F6");
-  const pageBgImage = event.theme?.pageBgImage;
-
-  const themeVars: CSSProperties = {
-    "--ev-primary": primaryColor,
-    "--ev-primary-hover": primaryHover,
-    "--ev-btn-text": btnTextColor,
-    "--ev-soft": softBgColor,
-    backgroundColor: pageBgColor,
-    ...(pageBgImage
-      ? {
-          backgroundImage: `url("${pageBgImage}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center top",
-          backgroundAttachment: "fixed",
-        }
-      : {}),
-  } as CSSProperties;
+  const themeVars = buildEventThemeVars(event);
 
   const formattedDateRange =
     event.dateRangeLabel ?? shortDateFormatter.format(new Date(event.startDate));
@@ -358,7 +247,7 @@ export function EventDetailView({
         : "Get Ticket";
 
   const categoryPills = Array.from(
-    new Set([event.zipeventCategory, ...event.tags].filter(Boolean))
+    new Set([event.zipeventCategory, ...event.tags].filter(Boolean)),
   ) as string[];
 
   const lowerPanels = (
@@ -419,51 +308,32 @@ export function EventDetailView({
           <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
             {/* Left Column: Ticketing Format + Lower Zipevent Panels */}
             <div className="min-w-0 space-y-6">
-              {mode === "registration" && (
-                <FreeRegistrationLeftPanel
-                  event={event}
-                  quantities={quantities}
-                  selectedAddons={selectedAddons}
-                  onChangeQuantity={handleChangeQuantity}
-                  onSelectSingleTicket={handleSelectSingleTicket}
-                  onToggleAddon={handleToggleAddon}
-                  appliedPromo={appliedPromo}
-                  onApplyPromo={setAppliedPromo}
-                />
-              )}
-
-              {mode === "tiered" && (
-                <TieredTicketsLeftPanel
-                  event={event}
-                  quantities={quantities}
-                  onChangeQuantity={handleChangeQuantity}
-                  appliedPromo={appliedPromo}
-                  onApplyPromo={setAppliedPromo}
-                />
-              )}
-
-              {mode === "seating" && (
-                <SeatingRoundsLeftPanel
-                  event={event}
-                  step={seatingStep}
-                  onStepChange={setSeatingStep}
-                  selectedRound={selectedRound}
-                  onSelectRound={(round) => {
-                    setSelectedRound(round);
-                    setSelectedZoneSeats([]);
-                  }}
-                  activeZoneId={activeZoneId}
-                  onSelectZone={setActiveZoneId}
-                  selectedSeats={selectedZoneSeats}
-                  onToggleSeat={handleToggleZoneSeat}
-                  quantities={quantities}
-                  onChangeQuantity={handleChangeQuantity}
-                  onOpenMarketplace={() => {
-                    setSubNavTab("resale");
-                    window.scrollTo({ top: 380, behavior: "smooth" });
-                  }}
-                />
-              )}
+              <EventTicketingModeSwitcher
+                event={event}
+                mode={mode}
+                quantities={quantities}
+                selectedAddons={selectedAddons}
+                appliedPromo={appliedPromo}
+                onApplyPromo={setAppliedPromo}
+                onChangeQuantity={handleChangeQuantity}
+                onSelectSingleTicket={handleSelectSingleTicket}
+                onToggleAddon={handleToggleAddon}
+                seatingStep={seatingStep}
+                onSeatingStepChange={setSeatingStep}
+                selectedRound={selectedRound}
+                onSelectRound={(round) => {
+                  setSelectedRound(round);
+                  setSelectedZoneSeats([]);
+                }}
+                activeZoneId={activeZoneId}
+                onSelectZone={setActiveZoneId}
+                selectedZoneSeats={selectedZoneSeats}
+                onToggleZoneSeat={handleToggleZoneSeat}
+                onOpenMarketplace={() => {
+                  setSubNavTab("resale");
+                  window.scrollTo({ top: 380, behavior: "smooth" });
+                }}
+              />
 
               {lowerPanels}
             </div>
