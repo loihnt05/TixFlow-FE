@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
@@ -15,27 +14,14 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { ErrorState } from "@/components/states/error-state";
 import { TableSkeleton } from "@/components/states/skeletons";
-import { ApiError, useApi } from "@/lib/api";
-import {
-  toManagedEvent,
-  VIETNAM_TIME_ZONE,
-  type EventSalesSummaryDto,
-  type ManagedAnalyticsDto,
-  type ManagedAttendeeDto,
-  type ManagedEvent,
-  type ManagedEventDto,
-  type ManagedOrderDto,
-  type ManagedUserDto,
-  type OrganizerProfile,
-} from "@/lib/catalog";
+import { VIETNAM_TIME_ZONE } from "@/lib/catalog";
 import { AdminOverviewTab } from "./admin-overview-tab";
 import { AdminOrganizersTab } from "./admin-organizers-tab";
 import { AdminEventsTab } from "./admin-events-tab";
 import { AdminOrdersTab } from "./admin-orders-tab";
 import { AdminAttendeesTab } from "./admin-attendees-tab";
 import { AdminUsersTab } from "./admin-users-tab";
-
-type AdminTab = "overview" | "organizers" | "events" | "orders" | "attendees" | "users";
+import { useAdminDashboard, type AdminTab } from "./use-admin-dashboard";
 
 const TABS: { key: AdminTab; label: string; Icon: typeof BarChart3 }[] = [
   { key: "overview", label: "Tổng quan toàn sàn", Icon: BarChart3 },
@@ -47,322 +33,7 @@ const TABS: { key: AdminTab; label: string; Icon: typeof BarChart3 }[] = [
 ];
 
 export function AdminDashboardView() {
-  const api = useApi();
-  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
-  const [organizers, setOrganizers] = useState<OrganizerProfile[]>([]);
-  const [events, setEvents] = useState<ManagedEvent[]>([]);
-  const [orders, setOrders] = useState<ManagedOrderDto[]>([]);
-  const [attendees, setAttendees] = useState<ManagedAttendeeDto[]>([]);
-  const [users, setUsers] = useState<ManagedUserDto[]>([]);
-  const [analytics, setAnalytics] = useState<ManagedAnalyticsDto | null>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  // Filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [eventStatusFilter, setEventStatusFilter] = useState("all");
-  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
-
-  // Organizer Create / Edit form
-  const [editingOrganizerId, setEditingOrganizerId] = useState<string | null>(null);
-  const [orgOwnerUserId, setOrgOwnerUserId] = useState("");
-  const [orgName, setOrgName] = useState("");
-  const [orgSlug, setOrgSlug] = useState("");
-  const [orgEmail, setOrgEmail] = useState("");
-  const [orgDescription, setOrgDescription] = useState("");
-  const [savingOrganizer, setSavingOrganizer] = useState(false);
-
-  // Admin Check-in states
-  const [pendingTicketIds, setPendingTicketIds] = useState<string[]>([]);
-  const [bypassWindow, setBypassWindow] = useState<boolean>(false);
-
-  const loadAll = useCallback(
-    async (signal?: AbortSignal) => {
-      const [orgData, eventData, orderData, attendeeData, analyticsData, userData] =
-        await Promise.all([
-          api<OrganizerProfile[]>("/api/v1/management/organizers", signal),
-          api<ManagedEventDto[]>("/api/v1/management/events", signal),
-          api<ManagedOrderDto[]>("/api/v1/management/orders", signal),
-          api<ManagedAttendeeDto[]>("/api/v1/management/attendees", signal),
-          api<ManagedAnalyticsDto>("/api/v1/management/analytics?days=14", signal),
-          api<ManagedUserDto[]>("/api/v1/management/users", signal),
-        ]);
-
-      setOrganizers(orgData);
-      setEvents(eventData.map(toManagedEvent));
-      setOrders(orderData);
-      setAttendees(attendeeData);
-      setAnalytics(analyticsData);
-      setUsers(userData);
-    },
-    [api],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(undefined);
-
-    void loadAll(controller.signal)
-      .catch((cause) => {
-        if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : "Không thể tải dữ liệu quản trị.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [loadAll, reloadKey]);
-
-  const organizerUsersWithoutProfile = useMemo(() => {
-    const ownedUserIds = new Set(organizers.map((o) => o.ownerUserId));
-    return users.filter(
-      (u) => u.role.toLowerCase() === "organizer" && !ownedUserIds.has(u.id),
-    );
-  }, [organizers, users]);
-
-  const eventBreakdownMap = useMemo(() => {
-    const map = new Map<string, EventSalesSummaryDto>();
-    for (const item of analytics?.eventBreakdown ?? []) {
-      map.set(item.eventId, item);
-    }
-    return map;
-  }, [analytics]);
-
-  const filteredEvents = useMemo(
-    () =>
-      events.filter((ev) => {
-        if (eventStatusFilter !== "all" && ev.status !== eventStatusFilter) return false;
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          ev.title.toLowerCase().includes(q) ||
-          ev.slug.toLowerCase().includes(q) ||
-          ev.organizer.name.toLowerCase().includes(q)
-        );
-      }),
-    [events, eventStatusFilter, searchQuery],
-  );
-
-  const filteredOrders = useMemo(
-    () =>
-      orders.filter((ord) => {
-        if (
-          orderStatusFilter !== "all" &&
-          ord.status.toLowerCase() !== orderStatusFilter.toLowerCase()
-        ) {
-          return false;
-        }
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          ord.orderNumber.toLowerCase().includes(q) ||
-          ord.eventTitle.toLowerCase().includes(q) ||
-          ord.buyerName.toLowerCase().includes(q) ||
-          ord.buyerEmail.toLowerCase().includes(q)
-        );
-      }),
-    [orders, orderStatusFilter, searchQuery],
-  );
-
-  const filteredAttendees = useMemo(
-    () =>
-      attendees.filter((att) => {
-        if (!searchQuery.trim()) return true;
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          att.ticketCode.toLowerCase().includes(q) ||
-          att.attendeeName.toLowerCase().includes(q) ||
-          att.attendeeEmail.toLowerCase().includes(q) ||
-          att.eventTitle.toLowerCase().includes(q) ||
-          att.orderNumber.toLowerCase().includes(q)
-        );
-      }),
-    [attendees, searchQuery],
-  );
-
-  const handleSaveOrganizer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setNotice(null);
-    setSavingOrganizer(true);
-
-    try {
-      if (editingOrganizerId) {
-        await api<OrganizerProfile>(`/api/v1/management/organizers/${editingOrganizerId}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            name: orgName.trim(),
-            slug: orgSlug.trim() || undefined,
-            description: orgDescription.trim(),
-            contactEmail: orgEmail.trim(),
-          }),
-        });
-        setNotice({ type: "success", text: `Đã cập nhật Nhà tổ chức "${orgName}".` });
-      } else {
-        if (!orgOwnerUserId.trim()) {
-          setNotice({
-            type: "error",
-            text: "Vui lòng chọn hoặc nhập User ID có vai trò Organizer.",
-          });
-          setSavingOrganizer(false);
-          return;
-        }
-        await api<OrganizerProfile>("/api/v1/management/organizers", {
-          method: "POST",
-          body: JSON.stringify({
-            ownerUserId: orgOwnerUserId.trim(),
-            profile: {
-              name: orgName.trim(),
-              slug: orgSlug.trim() || undefined,
-              description: orgDescription.trim(),
-              contactEmail: orgEmail.trim(),
-            },
-          }),
-        });
-        setNotice({ type: "success", text: `Đã tạo hồ sơ Nhà tổ chức "${orgName}".` });
-      }
-
-      setEditingOrganizerId(null);
-      setOrgOwnerUserId("");
-      setOrgName("");
-      setOrgSlug("");
-      setOrgEmail("");
-      setOrgDescription("");
-      await loadAll();
-    } catch (cause) {
-      setNotice({
-        type: "error",
-        text: cause instanceof Error ? cause.message : "Không thể lưu hồ sơ Nhà tổ chức.",
-      });
-    } finally {
-      setSavingOrganizer(false);
-    }
-  };
-
-  const handleDeleteOrganizer = async (org: OrganizerProfile) => {
-    if (!window.confirm(`Xóa hồ sơ Nhà tổ chức "${org.name}"?`)) return;
-    setNotice(null);
-    try {
-      await api<void>(`/api/v1/management/organizers/${org.id}`, { method: "DELETE" });
-      setNotice({ type: "success", text: `Đã xóa Nhà tổ chức "${org.name}".` });
-      await loadAll();
-    } catch (cause) {
-      setNotice({
-        type: "error",
-        text: cause instanceof Error ? cause.message : "Không thể xóa Nhà tổ chức.",
-      });
-    }
-  };
-
-  const handleEventLifecycle = async (
-    action: "publish" | "cancel" | "complete" | "delete",
-    ev: ManagedEvent,
-  ) => {
-    setNotice(null);
-    try {
-      if (action === "publish") {
-        await api<ManagedEventDto>(`/api/v1/management/events/${ev.id}/publish`, {
-          method: "POST",
-          body: JSON.stringify({ version: ev.version }),
-        });
-        setNotice({ type: "success", text: `Đã duyệt & xuất bản sự kiện "${ev.title}".` });
-      } else if (action === "cancel") {
-        const reason = window.prompt(
-          `Nhập lý do hủy sự kiện "${ev.title}":`,
-          "Hủy bởi Quản trị viên hệ thống (Admin)",
-        );
-        if (!reason) return;
-        await api<ManagedEventDto>(`/api/v1/management/events/${ev.id}/cancellations`, {
-          method: "POST",
-          body: JSON.stringify({ version: ev.version, reason }),
-        });
-        setNotice({ type: "success", text: `Đã chuyển sự kiện "${ev.title}" sang Cancelled.` });
-      } else if (action === "complete") {
-        await api<ManagedEventDto>(`/api/v1/management/events/${ev.id}/complete`, {
-          method: "POST",
-          body: JSON.stringify({ version: ev.version }),
-        });
-        setNotice({ type: "success", text: `Đã đánh dấu hoàn tất sự kiện "${ev.title}".` });
-      } else if (action === "delete") {
-        if (!window.confirm(`Xóa sự kiện nháp "${ev.title}"?`)) return;
-        await api<void>(`/api/v1/management/events/${ev.id}?version=${ev.version}`, {
-          method: "DELETE",
-        });
-        setNotice({ type: "success", text: `Đã xóa sự kiện "${ev.title}".` });
-      }
-      await loadAll();
-    } catch (cause) {
-      setNotice({
-        type: "error",
-        text: cause instanceof Error ? cause.message : "Thao tác sự kiện thất bại.",
-      });
-    }
-  };
-
-  const handleAdminCheckIn = async (attendee: ManagedAttendeeDto) => {
-    setPendingTicketIds((prev) => [...prev, attendee.ticketId]);
-    setNotice(null);
-    try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `admin-checkin-${Date.now()}`;
-      const result = await api<{
-        data: { ticketId: string; checkedInAtUtc: string };
-      }>(`/api/v1/check-ins`, {
-        method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
-        body: JSON.stringify({
-          eventSessionId: attendee.eventSessionId,
-          ticketCode: attendee.ticketCode,
-          reason: "Admin support verification",
-          bypassWindow,
-        }),
-      });
-      setAttendees((current) => current.map((item) =>
-        item.ticketId === result.data.ticketId
-          ? { ...item, status: "Used", checkedInAtUtc: result.data.checkedInAtUtc }
-          : item));
-      setNotice({
-        type: "success",
-        text: `Đã check-in vé ${attendee.ticketCode} (${attendee.attendeeName}).`,
-      });
-      try {
-        await loadAll();
-      } catch {
-        setNotice({
-          type: "success",
-          text: `Đã check-in vé ${attendee.ticketCode}, nhưng chưa tải lại được danh sách. Hãy bấm "Đồng bộ dữ liệu DB" để đối chiếu trạng thái.`,
-        });
-      }
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "TICKET_ALREADY_USED") {
-        setNotice({
-          type: "error",
-          text: `Vé ${attendee.ticketCode} đã được sử dụng trước đó (TICKET_ALREADY_USED).`,
-        });
-      } else if (cause instanceof ApiError && cause.code === "CHECK_IN_WINDOW_CLOSED") {
-        setNotice({
-          type: "error",
-          text: "Ngoài khung giờ phiên sự kiện (CHECK_IN_WINDOW_CLOSED). Hãy bật 'Cho phép check-in ngoài khung giờ phiên' để hỗ trợ kiểm thử.",
-        });
-      } else {
-        setNotice({
-          type: "error",
-          text: cause instanceof Error ? cause.message : "Check-in thất bại.",
-        });
-      }
-    } finally {
-      setPendingTicketIds((prev) => prev.filter((id) => id !== attendee.ticketId));
-    }
-  };
+  const dashboard = useAdminDashboard();
 
   return (
     <ProtectedRoute roles={["Admin"]}>
@@ -385,12 +56,9 @@ export function AdminDashboardView() {
                 <button
                   key={key}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(key);
-                    setNotice(null);
-                  }}
+                  onClick={() => dashboard.selectTab(key)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
-                    activeTab === key
+                    dashboard.activeTab === key
                       ? "bg-orange-50 text-[#df623b]"
                       : "text-slate-600 hover:bg-slate-50"
                   }`}
@@ -407,12 +75,12 @@ export function AdminDashboardView() {
               <div>
                 <p className="eyebrow">Quản trị hệ thống · {VIETNAM_TIME_ZONE} (GMT+7)</p>
                 <h1 className="mt-1 text-2xl font-extrabold tracking-tight">
-                  {TABS.find((t) => t.key === activeTab)?.label}
+                  {TABS.find((t) => t.key === dashboard.activeTab)?.label}
                 </h1>
               </div>
               <button
                 type="button"
-                onClick={() => setReloadKey((k) => k + 1)}
+                onClick={dashboard.refresh}
                 className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <RefreshCw size={13} />
@@ -420,129 +88,117 @@ export function AdminDashboardView() {
               </button>
             </div>
 
-            {notice && (
+            {dashboard.notice && (
               <div
                 role="status"
                 className={`mb-5 flex items-center gap-2.5 rounded-2xl border p-4 text-xs font-semibold ${
-                  notice.type === "success"
+                  dashboard.notice.type === "success"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-900"
                     : "border-rose-200 bg-rose-50 text-rose-900"
                 }`}
               >
-                {notice.type === "success" ? (
+                {dashboard.notice.type === "success" ? (
                   <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
                 ) : (
                   <AlertCircle size={16} className="shrink-0 text-rose-600" />
                 )}
-                <span>{notice.text}</span>
+                <span>{dashboard.notice.text}</span>
               </div>
             )}
 
-            {error && (
+            {dashboard.error && (
               <div className="mb-5">
                 <ErrorState
                   compact
                   title="Không thể tải dữ liệu Admin"
-                  message={error}
+                  message={dashboard.error}
                   homeHref="/"
                   homeLabel="Về trang chủ"
-                  onRetry={() => setReloadKey((k) => k + 1)}
+                  onRetry={dashboard.refresh}
                 />
               </div>
             )}
 
-            {loading && !error && (
+            {dashboard.loading && !dashboard.error && (
               <div className="rounded-2xl border border-slate-100 bg-white p-5">
                 <TableSkeleton rows={6} columns={5} />
               </div>
             )}
 
-            {!loading && !error && activeTab === "overview" && (
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "overview" && (
               <AdminOverviewTab
-                organizers={organizers}
-                users={users}
-                events={events}
-                orders={orders}
-                analytics={analytics}
-                onNavigateTab={setActiveTab}
+                organizers={dashboard.organizers}
+                users={dashboard.users}
+                events={dashboard.events}
+                orders={dashboard.orders}
+                analytics={dashboard.analytics}
+                onNavigateTab={dashboard.setActiveTab}
               />
             )}
 
-            {!loading && !error && activeTab === "organizers" && (
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "organizers" && (
               <AdminOrganizersTab
-                organizers={organizers}
-                events={events}
-                users={users}
-                organizerUsersWithoutProfile={organizerUsersWithoutProfile}
-                editingOrganizerId={editingOrganizerId}
-                orgOwnerUserId={orgOwnerUserId}
-                onOrgOwnerUserIdChange={setOrgOwnerUserId}
-                orgName={orgName}
-                onOrgNameChange={setOrgName}
-                orgSlug={orgSlug}
-                onOrgSlugChange={setOrgSlug}
-                orgEmail={orgEmail}
-                onOrgEmailChange={setOrgEmail}
-                orgDescription={orgDescription}
-                onOrgDescriptionChange={setOrgDescription}
-                savingOrganizer={savingOrganizer}
-                onSaveOrganizer={handleSaveOrganizer}
-                onEditOrganizer={(org) => {
-                  setEditingOrganizerId(org.id);
-                  setOrgName(org.name);
-                  setOrgSlug(org.slug);
-                  setOrgEmail(org.contactEmail);
-                  setOrgDescription(org.description);
-                }}
-                onCancelEdit={() => {
-                  setEditingOrganizerId(null);
-                  setOrgName("");
-                  setOrgSlug("");
-                  setOrgEmail("");
-                  setOrgDescription("");
-                }}
-                onDeleteOrganizer={handleDeleteOrganizer}
+                organizers={dashboard.organizers}
+                events={dashboard.events}
+                users={dashboard.users}
+                organizerUsersWithoutProfile={dashboard.organizerUsersWithoutProfile}
+                editingOrganizerId={dashboard.editingOrganizerId}
+                orgOwnerUserId={dashboard.orgOwnerUserId}
+                onOrgOwnerUserIdChange={dashboard.setOrgOwnerUserId}
+                orgName={dashboard.orgName}
+                onOrgNameChange={dashboard.setOrgName}
+                orgSlug={dashboard.orgSlug}
+                onOrgSlugChange={dashboard.setOrgSlug}
+                orgEmail={dashboard.orgEmail}
+                onOrgEmailChange={dashboard.setOrgEmail}
+                orgDescription={dashboard.orgDescription}
+                onOrgDescriptionChange={dashboard.setOrgDescription}
+                savingOrganizer={dashboard.savingOrganizer}
+                onSaveOrganizer={dashboard.handleSaveOrganizer}
+                onEditOrganizer={dashboard.startEditOrganizer}
+                onCancelEdit={dashboard.cancelEditOrganizer}
+                onDeleteOrganizer={dashboard.handleDeleteOrganizer}
               />
             )}
 
-            {!loading && !error && activeTab === "events" && (
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "events" && (
               <AdminEventsTab
-                searchQuery={searchQuery}
-                onSearchQueryChange={setSearchQuery}
-                eventStatusFilter={eventStatusFilter}
-                onEventStatusFilterChange={setEventStatusFilter}
-                totalEventsCount={events.length}
-                filteredEvents={filteredEvents}
-                eventBreakdownMap={eventBreakdownMap}
-                onEventLifecycle={handleEventLifecycle}
+                searchQuery={dashboard.searchQuery}
+                onSearchQueryChange={dashboard.setSearchQuery}
+                eventStatusFilter={dashboard.eventStatusFilter}
+                onEventStatusFilterChange={dashboard.setEventStatusFilter}
+                totalEventsCount={dashboard.events.length}
+                filteredEvents={dashboard.filteredEvents}
+                eventBreakdownMap={dashboard.eventBreakdownMap}
+                onEventLifecycle={dashboard.handleEventLifecycle}
               />
             )}
 
-            {!loading && !error && activeTab === "orders" && (
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "orders" && (
               <AdminOrdersTab
-                searchQuery={searchQuery}
-                onSearchQueryChange={setSearchQuery}
-                orderStatusFilter={orderStatusFilter}
-                onOrderStatusFilterChange={setOrderStatusFilter}
-                totalOrdersCount={orders.length}
-                filteredOrders={filteredOrders}
+                searchQuery={dashboard.searchQuery}
+                onSearchQueryChange={dashboard.setSearchQuery}
+                orderStatusFilter={dashboard.orderStatusFilter}
+                onOrderStatusFilterChange={dashboard.setOrderStatusFilter}
+                totalOrdersCount={dashboard.orders.length}
+                filteredOrders={dashboard.filteredOrders}
               />
             )}
 
-            {!loading && !error && activeTab === "attendees" && (
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "attendees" && (
               <AdminAttendeesTab
-                searchQuery={searchQuery}
-                onSearchQueryChange={setSearchQuery}
-                bypassWindow={bypassWindow}
-                onBypassWindowChange={setBypassWindow}
-                filteredAttendees={filteredAttendees}
-                pendingTicketIds={pendingTicketIds}
-                onCheckIn={handleAdminCheckIn}
+                searchQuery={dashboard.searchQuery}
+                onSearchQueryChange={dashboard.setSearchQuery}
+                bypassWindow={dashboard.bypassWindow}
+                onBypassWindowChange={dashboard.setBypassWindow}
+                filteredAttendees={dashboard.filteredAttendees}
+                pendingTicketIds={dashboard.pendingTicketIds}
+                onCheckIn={dashboard.handleAdminCheckIn}
               />
             )}
 
-            {!loading && !error && activeTab === "users" && (
-              <AdminUsersTab users={users} />
+            {!dashboard.loading && !dashboard.error && dashboard.activeTab === "users" && (
+              <AdminUsersTab users={dashboard.users} />
             )}
           </section>
         </div>
