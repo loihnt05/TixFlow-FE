@@ -50,6 +50,7 @@ import {
   TicketStatusBadge,
 } from "./organizer-shared";
 import { OrganizerOverviewSection } from "./organizer-overview-section";
+import { OrganizerEventsSection } from "./organizer-events-section";
 
 export function OrganizerView({
   section = "overview",
@@ -509,97 +510,72 @@ export function OrganizerView({
           )}
 
           {ready && section === "events" && (
-            <section className="rounded-2xl border border-slate-100 bg-white p-5">
-              <div className="mb-5 flex flex-wrap gap-3">
-                <label className="header-search flex-1 !bg-white">
-                  <Search size={16} className="text-slate-400" />
-                  <input
-                    aria-label="Search events"
-                    placeholder="Tìm sự kiện theo tên..."
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                  className="h-11 rounded-full border border-slate-200 bg-white px-4 text-xs"
-                >
-                  <option value="all">Tất cả trạng thái</option>
-                  <option value="published">Published</option>
-                  <option value="draft">Draft</option>
-                  <option value="cancelled">Cancelled</option>
-                  <option value="completed">Completed</option>
-                </select>
-                <Link href="/organizer/events/create" className="button-primary !px-4">
-                  <Plus size={14} />
-                  Create event
-                </Link>
-              </div>
-              <EventRows
-                events={filteredEvents}
-                breakdownMap={eventBreakdownMap}
-                actions
-                onAction={async (action, event) => {
-                  setError(undefined);
-                  try {
-                    if (action === "delete") {
-                      if (!window.confirm(`Delete “${event.title}”?`)) return;
-                      await api<void>(
-                        `/api/v1/management/events/${event.id}?version=${event.version}`,
-                        { method: "DELETE" },
-                      );
-                    } else if (action === "publish") {
-                      await api<ManagedEventDto>(
-                        `/api/v1/management/events/${event.id}/publish`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({ version: event.version }),
-                        },
-                      );
-                    } else if (action === "cancel") {
-                      if (!window.confirm(`Cancel “${event.title}”?`)) return;
-                      await api<ManagedEventDto>(
-                        `/api/v1/management/events/${event.id}/cancellations`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({
-                            version: event.version,
-                            reason: "Cancelled from organizer dashboard",
-                          }),
-                        },
-                      );
-                    } else {
-                      const copy = await api<ManagedEventDto>("/api/v1/management/events", {
+            <OrganizerEventsSection
+              query={query}
+              onQueryChange={setQuery}
+              status={status}
+              onStatusChange={setStatus}
+              events={filteredEvents}
+              eventBreakdownMap={eventBreakdownMap}
+              onAction={async (action, event) => {
+                setError(undefined);
+                try {
+                  if (action === "delete") {
+                    if (!window.confirm(`Delete “${event.title}”?`)) return;
+                    await api<void>(
+                      `/api/v1/management/events/${event.id}?version=${event.version}`,
+                      { method: "DELETE" },
+                    );
+                  } else if (action === "publish") {
+                    await api<ManagedEventDto>(
+                      `/api/v1/management/events/${event.id}/publish`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({ version: event.version }),
+                      },
+                    );
+                  } else if (action === "cancel") {
+                    if (!window.confirm(`Cancel “${event.title}”?`)) return;
+                    await api<ManagedEventDto>(
+                      `/api/v1/management/events/${event.id}/cancellations`,
+                      {
                         method: "POST",
                         body: JSON.stringify({
-                          name: `${event.title} (Copy)`,
-                          description: event.description,
-                          category: event.category,
-                          venueId: event.venueId,
-                          saleStartsAtUtc: new Date().toISOString(),
-                          saleEndsAtUtc: event.startDate,
+                          version: event.version,
+                          reason: "Cancelled from organizer dashboard",
                         }),
-                      });
-                      await api<ManagedSession>(
-                        `/api/v1/management/events/${copy.id}/sessions`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({
-                            name: "Main session",
-                            startsAtUtc: event.startDate,
-                            endsAtUtc: event.endDate,
-                          }),
-                        },
-                      );
-                    }
-                    await loadWorkspaceData();
-                  } catch (cause) {
-                    setError(messageOf(cause));
+                      },
+                    );
+                  } else {
+                    const copy = await api<ManagedEventDto>("/api/v1/management/events", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        name: `${event.title} (Copy)`,
+                        description: event.description,
+                        category: event.category,
+                        venueId: event.venueId,
+                        saleStartsAtUtc: new Date().toISOString(),
+                        saleEndsAtUtc: event.startDate,
+                      }),
+                    });
+                    await api<ManagedSession>(
+                      `/api/v1/management/events/${copy.id}/sessions`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({
+                          name: "Main session",
+                          startsAtUtc: event.startDate,
+                          endsAtUtc: event.endDate,
+                        }),
+                      },
+                    );
                   }
-                }}
-              />
-            </section>
+                  await loadWorkspaceData();
+                } catch (cause) {
+                  setError(messageOf(cause));
+                }
+              }}
+            />
           )}
 
           {ready && section === "orders" && (
