@@ -1,40 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  BarChart3,
-  CalendarDays,
-  CircleDollarSign,
-  Plus,
-  RefreshCw,
-  Ticket,
-  Users,
-} from "lucide-react";
-import { ApiError, useApi } from "@/lib/api";
+import { AlertCircle, BarChart3, Plus, RefreshCw } from "lucide-react";
 import { ErrorState } from "@/components/states/error-state";
-import {
-  formatVietnamDateTime,
-  formatVndCurrency,
-  toManagedEvent,
-  VIETNAM_TIME_ZONE,
-  type EventSalesSummaryDto,
-  type ManagedAnalyticsDto,
-  type ManagedAttendeeDto,
-  type ManagedEvent,
-  type ManagedEventDto,
-  type ManagedOrderDto,
-  type ManagedSession,
-  type OrganizerProfile,
-} from "@/lib/catalog";
-import {
-  ORGANIZER_NAV,
-  messageOf,
-  type CheckInFeedback,
-  type CheckInParams,
-  type OrganizerSessionOption,
-} from "./organizer-helpers";
+import { VIETNAM_TIME_ZONE } from "@/lib/catalog";
+import { ORGANIZER_NAV } from "./organizer-helpers";
 import { OrganizerContentSkeleton } from "./organizer-shared";
 import { OrganizerOverviewSection } from "./organizer-overview-section";
 import { OrganizerEventsSection } from "./organizer-events-section";
@@ -42,6 +12,7 @@ import { OrganizerOrdersSection } from "./organizer-orders-section";
 import { OrganizerAttendeesSection } from "./organizer-attendees-section";
 import { OrganizerAnalyticsSection } from "./organizer-analytics-section";
 import { OrganizerSettingsSection } from "./organizer-settings-section";
+import { useOrganizerWorkspace } from "./use-organizer-workspace";
 
 export function OrganizerView({
   section = "overview",
@@ -50,349 +21,13 @@ export function OrganizerView({
   section?: string;
   eventSlug?: string;
 }) {
-  const api = useApi();
-  const [events, setEvents] = useState<ManagedEvent[]>([]);
-  const [rawEvents, setRawEvents] = useState<ManagedEventDto[]>([]);
-  const [orders, setOrders] = useState<ManagedOrderDto[]>([]);
-  const [attendees, setAttendees] = useState<ManagedAttendeeDto[]>([]);
-  const [analytics, setAnalytics] = useState<ManagedAnalyticsDto | null>(null);
-  const [profile, setProfile] = useState<OrganizerProfile>();
-  const [profileName, setProfileName] = useState("");
-  const [profileEmail, setProfileEmail] = useState("");
-  const [profileDescription, setProfileDescription] = useState("");
-  const [profileSavedMessage, setProfileSavedMessage] = useState<string>();
+  const workspace = useOrganizerWorkspace(eventSlug);
 
-  const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
-  const [attendeeSearch, setAttendeeSearch] = useState("");
-  const [selectedEventFilter, setSelectedEventFilter] = useState<string>(eventSlug ?? "all");
-  const [rangeDays, setRangeDays] = useState<number>(14);
-
-  // Check-in states (APP-22)
-  const [pendingTicketIds, setPendingTicketIds] = useState<string[]>([]);
-  const [checkInFeedback, setCheckInFeedback] = useState<CheckInFeedback | null>(null);
-  const [manualSessionId, setManualSessionId] = useState<string>("");
-  const [manualCodeOrQr, setManualCodeOrQr] = useState<string>("");
-  const [manualReason, setManualReason] = useState<string>("Xác thực check-in tại cổng sự kiện");
-  const [bypassWindow, setBypassWindow] = useState<boolean>(false);
-  const [manualSubmitting, setManualSubmitting] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (eventSlug) {
-      setSelectedEventFilter(eventSlug);
-    }
-  }, [eventSlug]);
-
-  const effectiveEventFilter = eventSlug ?? (selectedEventFilter !== "all" ? selectedEventFilter : undefined);
-
-  const loadWorkspaceData = useCallback(
-    async (signal?: AbortSignal) => {
-      const eventParam = effectiveEventFilter
-        ? `eventSlug=${encodeURIComponent(effectiveEventFilter)}`
-        : "";
-      const ordersUrl = eventParam
-        ? `/api/v1/management/orders?${eventParam}`
-        : "/api/v1/management/orders";
-      const attendeesUrl = eventParam
-        ? `/api/v1/management/attendees?${eventParam}`
-        : "/api/v1/management/attendees";
-      const analyticsUrl = `/api/v1/management/analytics?days=${rangeDays}${
-        eventParam ? `&${eventParam}` : ""
-      }`;
-
-      const [eventData, orderData, attendeeData, analyticsData] = await Promise.all([
-        api<ManagedEventDto[]>("/api/v1/management/events", signal),
-        api<ManagedOrderDto[]>(ordersUrl, signal),
-        api<ManagedAttendeeDto[]>(attendeesUrl, signal),
-        api<ManagedAnalyticsDto>(analyticsUrl, signal),
-      ]);
-
-      setRawEvents(eventData);
-      setEvents(eventData.map(toManagedEvent));
-      setOrders(orderData);
-      setAttendees(attendeeData);
-      setAnalytics(analyticsData);
-
-      // Keep manual check-in scoped to the event currently shown in the workspace.
-      const allSessions = eventData.flatMap((ev) =>
-        ev.sessions.map((s) => ({ ...s, eventTitle: ev.name, eventSlug: ev.slug })),
-      );
-      const eligibleSessions = effectiveEventFilter
-        ? allSessions.filter((s) =>
-            s.eventSlug.toLowerCase() === effectiveEventFilter.toLowerCase() ||
-            s.eventId.toLowerCase() === effectiveEventFilter.toLowerCase())
-        : allSessions;
-      setManualSessionId((current) =>
-        eligibleSessions.some((session) => session.id === current)
-          ? current : (eligibleSessions[0]?.id ?? ""));
-    },
-    [api, effectiveEventFilter, rangeDays],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(undefined);
-
-    void loadWorkspaceData(controller.signal)
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(messageOf(cause));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    void api<OrganizerProfile>("/api/v1/management/organizers/me", controller.signal)
-      .then((item) => {
-        setProfile(item);
-        setProfileName(item.name);
-        setProfileEmail(item.contactEmail);
-        setProfileDescription(item.description);
-      })
-      .catch((cause) => {
-        if (!(cause instanceof ApiError && cause.status === 404) && !controller.signal.aborted) {
-          setError(messageOf(cause));
-        }
-      });
-
-    return () => controller.abort();
-  }, [api, loadWorkspaceData, reloadKey]);
-
-  const activeEvent = useMemo(() => {
-    if (!effectiveEventFilter) return undefined;
-    const norm = effectiveEventFilter.toLowerCase();
-    return events.find(
-      (ev) => ev.slug.toLowerCase() === norm || ev.id.toLowerCase() === norm,
-    );
-  }, [effectiveEventFilter, events]);
-
-  const allSessions = useMemo<OrganizerSessionOption[]>(
-    () =>
-      rawEvents.flatMap((ev) =>
-        ev.sessions.map((session) => ({
-          id: session.id,
-          eventId: ev.id,
-          eventSlug: ev.slug,
-          eventTitle: ev.name,
-          sessionName: session.name,
-          startsAtUtc: session.startsAtUtc,
-          endsAtUtc: session.endsAtUtc,
-        })),
-      ),
-    [rawEvents],
-  );
-
-  const performCheckIn = useCallback(
-    async (params: CheckInParams) => {
-      const trackingId = params.ticketId ?? params.ticketCode ?? params.qrToken ?? "manual";
-      setPendingTicketIds((prev) => (prev.includes(trackingId) ? prev : [...prev, trackingId]));
-      setCheckInFeedback(null);
-
-      try {
-        const idempotencyKey =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `checkin-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-        const payload: Record<string, unknown> = {
-          eventSessionId: params.eventSessionId,
-          reason: params.reason.trim() || "Organizer dashboard check-in",
-          bypassWindow: params.bypassWindow,
-        };
-        if (params.qrToken) {
-          payload.qrToken = params.qrToken.trim();
-        } else if (params.ticketCode) {
-          payload.ticketCode = params.ticketCode.trim().toUpperCase();
-        }
-
-        const result = await api<{
-          data: { ticketId: string; status: string; checkedInAtUtc: string };
-        }>("/api/v1/check-ins", {
-          method: "POST",
-          headers: {
-            "Idempotency-Key": idempotencyKey,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const checkedInAt = result.data.checkedInAtUtc;
-        const checkedTicketId = result.data.ticketId;
-
-        setAttendees((current) =>
-          current.map((item) =>
-            item.ticketId === checkedTicketId
-              ? { ...item, status: "Used", checkedInAtUtc: checkedInAt }
-              : item,
-          ),
-        );
-
-        setCheckInFeedback({
-          type: "success",
-          message: `Check-in thành công vé ${params.ticketCode ?? checkedTicketId} lúc ${formatVietnamDateTime(
-            checkedInAt,
-          )} (${VIETNAM_TIME_ZONE}). Đã lưu vào cơ sở dữ liệu.`,
-        });
-
-        try {
-          await loadWorkspaceData();
-        } catch {
-          setCheckInFeedback({
-            type: "warning",
-            message: "Check-in đã được lưu, nhưng chưa tải lại được danh sách. Hãy bấm làm mới để đối chiếu trạng thái từ cơ sở dữ liệu.",
-          });
-        }
-      } catch (cause) {
-        if (cause instanceof ApiError) {
-          const code = cause.code ?? `HTTP_${cause.status}`;
-          if (code === "TICKET_ALREADY_USED") {
-            setCheckInFeedback({
-              type: "warning",
-              code,
-              message:
-                "Vé này đã được check-in trước đó (TICKET_ALREADY_USED). Hệ thống từ chối check-in trùng lặp.",
-            });
-          } else if (code === "CHECK_IN_WINDOW_CLOSED") {
-            setCheckInFeedback({
-              type: "error",
-              code,
-              message:
-                "Ngoài khung giờ check-in của phiên sự kiện (CHECK_IN_WINDOW_CLOSED: chỉ mở từ 60 phút trước giờ bắt đầu đến khi kết thúc phiên). Nếu đang chạy demo/kiểm thử sớm, hãy bật tùy chọn 'Cho phép check-in ngoài khung giờ phiên' bên dưới.",
-            });
-          } else if (code === "TICKET_INVALID") {
-            setCheckInFeedback({
-              type: "error",
-              code,
-              message:
-                "Vé không hợp lệ để check-in (TICKET_INVALID: đơn hàng chưa Paid, vé đã hủy hoặc sự kiện chưa Published).",
-            });
-          } else if (code === "REASON_REQUIRED") {
-            setCheckInFeedback({
-              type: "error",
-              code,
-              message: "Vui lòng nhập lý do check-in thủ công (REASON_REQUIRED).",
-            });
-          } else {
-            setCheckInFeedback({
-              type: "error",
-              code,
-              message: `${cause.message} (${code})`,
-            });
-          }
-        } else {
-          setCheckInFeedback({
-            type: "error",
-            message: messageOf(cause),
-          });
-        }
-      } finally {
-        setPendingTicketIds((prev) => prev.filter((id) => id !== trackingId));
-      }
-    },
-    [api, loadWorkspaceData],
-  );
-
-  const ready = !loading && !error;
   const activeTitle = eventSlug
-    ? activeEvent
-      ? `Attendees · ${activeEvent.title}`
+    ? workspace.activeEvent
+      ? `Attendees · ${workspace.activeEvent.title}`
       : `Event attendees (${eventSlug})`
     : ORGANIZER_NAV.find((item) => item.key === section)?.title ?? "Overview";
-
-  const filteredEvents = useMemo(
-    () =>
-      events.filter(
-        (event) =>
-          event.title.toLowerCase().includes(query.toLowerCase()) &&
-          (status === "all" || event.status === status),
-      ),
-    [events, query, status],
-  );
-
-  const filteredOrders = useMemo(
-    () =>
-      orders.filter((order) => {
-        if (orderStatusFilter !== "all" && order.status.toLowerCase() !== orderStatusFilter.toLowerCase()) {
-          return false;
-        }
-        if (!query.trim()) return true;
-        const q = query.trim().toLowerCase();
-        return (
-          order.orderNumber.toLowerCase().includes(q) ||
-          order.eventTitle.toLowerCase().includes(q) ||
-          order.buyerName.toLowerCase().includes(q) ||
-          order.buyerEmail.toLowerCase().includes(q)
-        );
-      }),
-    [orders, orderStatusFilter, query],
-  );
-
-  const filteredAttendees = useMemo(
-    () =>
-      attendees.filter((item) => {
-        if (!attendeeSearch.trim()) return true;
-        const q = attendeeSearch.trim().toLowerCase();
-        return (
-          item.attendeeName.toLowerCase().includes(q) ||
-          item.attendeeEmail.toLowerCase().includes(q) ||
-          item.ticketCode.toLowerCase().includes(q) ||
-          item.orderNumber.toLowerCase().includes(q) ||
-          item.eventTitle.toLowerCase().includes(q)
-        );
-      }),
-    [attendees, attendeeSearch],
-  );
-
-  const eventBreakdownMap = useMemo(() => {
-    const map = new Map<string, EventSalesSummaryDto>();
-    for (const item of analytics?.eventBreakdown ?? []) {
-      map.set(item.eventId, item);
-    }
-    return map;
-  }, [analytics]);
-
-  const paidRevenue = analytics?.totalPaidRevenue ?? 0;
-  const paidTicketsSold = analytics?.totalTicketsSold ?? 0;
-  const paidOrdersCount = analytics?.totalPaidOrdersCount ?? 0;
-  const checkedInCount = analytics?.totalCheckedInCount ?? 0;
-  const issuedTicketsCount = analytics?.totalIssuedTicketsCount ?? 0;
-
-  const stats = [
-    {
-      title: "Sự kiện quản lý",
-      value: String(events.length),
-      delta: `${events.filter((e) => e.status === "published").length} Published · ${
-        events.filter((e) => e.status === "draft").length
-      } Draft`,
-      Icon: CalendarDays,
-    },
-    {
-      title: "Vé đã bán (Paid)",
-      value: paidTicketsSold.toLocaleString("vi-VN"),
-      delta: `${paidOrdersCount.toLocaleString("vi-VN")} đơn Paid hợp lệ`,
-      Icon: Ticket,
-    },
-    {
-      title: "Doanh thu thực (Paid)",
-      value: formatVndCurrency(paidRevenue),
-      delta: `Loại trừ ${
-        (analytics?.cancelledOrdersCount ?? 0) +
-        (analytics?.expiredOrdersCount ?? 0) +
-        (analytics?.refundedOrdersCount ?? 0)
-      } đơn hủy/hết hạn`,
-      Icon: CircleDollarSign,
-    },
-    {
-      title: "Khách đã Check-in",
-      value: `${checkedInCount.toLocaleString("vi-VN")} / ${issuedTicketsCount.toLocaleString("vi-VN")}`,
-      delta: "Vé trạng thái Used / Tổng vé đã phát",
-      Icon: Users,
-    },
-  ];
 
   return (
     <main className="page-shell bg-[#f8f9fb]">
@@ -405,7 +40,7 @@ export function OrganizerView({
             <span>
               <span className="block text-sm font-extrabold">Organizer</span>
               <span className="mt-1 block text-[10px] text-slate-500">
-                {profile?.name ?? "Workspace"}
+                {workspace.profile?.name ?? "Workspace"}
               </span>
             </span>
           </Link>
@@ -447,7 +82,7 @@ export function OrganizerView({
               </span>
               <button
                 type="button"
-                onClick={() => setReloadKey((k) => k + 1)}
+                onClick={workspace.refreshWorkspace}
                 className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <RefreshCw size={13} />
@@ -456,7 +91,7 @@ export function OrganizerView({
             </div>
           </div>
 
-          {!loading && !profile && section !== "settings" && (
+          {!workspace.loading && !workspace.profile && section !== "settings" && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900">
               <div className="flex items-center gap-2.5">
                 <AlertCircle size={16} className="shrink-0 text-amber-600" />
@@ -470,191 +105,114 @@ export function OrganizerView({
             </div>
           )}
 
-          {error && (
+          {workspace.error && (
             <div className="mb-5">
               <ErrorState
                 compact
                 title="Không thể tải dữ liệu quản trị"
-                message={error}
+                message={workspace.error}
                 homeHref="/organizer"
                 homeLabel="Về trang tổng quan"
-                onRetry={() => {
-                  setError(undefined);
-                  setReloadKey((key) => key + 1);
-                }}
+                onRetry={workspace.retryWorkspace}
               />
             </div>
           )}
 
-          {loading && !error && <OrganizerContentSkeleton />}
+          {workspace.loading && !workspace.error && <OrganizerContentSkeleton />}
 
-          {ready && section === "overview" && (
+          {workspace.ready && section === "overview" && (
             <OrganizerOverviewSection
-              stats={stats}
-              analytics={analytics}
-              orders={orders}
-              events={events}
-              eventBreakdownMap={eventBreakdownMap}
-              rangeDays={rangeDays}
-              onRangeDaysChange={setRangeDays}
+              stats={workspace.stats}
+              analytics={workspace.analytics}
+              orders={workspace.orders}
+              events={workspace.events}
+              eventBreakdownMap={workspace.eventBreakdownMap}
+              rangeDays={workspace.rangeDays}
+              onRangeDaysChange={workspace.setRangeDays}
             />
           )}
 
-          {ready && section === "events" && (
+          {workspace.ready && section === "events" && (
             <OrganizerEventsSection
-              query={query}
-              onQueryChange={setQuery}
-              status={status}
-              onStatusChange={setStatus}
-              events={filteredEvents}
-              eventBreakdownMap={eventBreakdownMap}
-              onAction={async (action, event) => {
-                setError(undefined);
-                try {
-                  if (action === "delete") {
-                    if (!window.confirm(`Delete “${event.title}”?`)) return;
-                    await api<void>(
-                      `/api/v1/management/events/${event.id}?version=${event.version}`,
-                      { method: "DELETE" },
-                    );
-                  } else if (action === "publish") {
-                    await api<ManagedEventDto>(
-                      `/api/v1/management/events/${event.id}/publish`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({ version: event.version }),
-                      },
-                    );
-                  } else if (action === "cancel") {
-                    if (!window.confirm(`Cancel “${event.title}”?`)) return;
-                    await api<ManagedEventDto>(
-                      `/api/v1/management/events/${event.id}/cancellations`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({
-                          version: event.version,
-                          reason: "Cancelled from organizer dashboard",
-                        }),
-                      },
-                    );
-                  } else {
-                    const copy = await api<ManagedEventDto>("/api/v1/management/events", {
-                      method: "POST",
-                      body: JSON.stringify({
-                        name: `${event.title} (Copy)`,
-                        description: event.description,
-                        category: event.category,
-                        venueId: event.venueId,
-                        saleStartsAtUtc: new Date().toISOString(),
-                        saleEndsAtUtc: event.startDate,
-                      }),
-                    });
-                    await api<ManagedSession>(
-                      `/api/v1/management/events/${copy.id}/sessions`,
-                      {
-                        method: "POST",
-                        body: JSON.stringify({
-                          name: "Main session",
-                          startsAtUtc: event.startDate,
-                          endsAtUtc: event.endDate,
-                        }),
-                      },
-                    );
-                  }
-                  await loadWorkspaceData();
-                } catch (cause) {
-                  setError(messageOf(cause));
-                }
-              }}
+              query={workspace.query}
+              onQueryChange={workspace.setQuery}
+              status={workspace.status}
+              onStatusChange={workspace.setStatus}
+              events={workspace.filteredEvents}
+              eventBreakdownMap={workspace.eventBreakdownMap}
+              onAction={workspace.handleEventAction}
             />
           )}
 
-          {ready && section === "orders" && (
+          {workspace.ready && section === "orders" && (
             <OrganizerOrdersSection
-              query={query}
-              onQueryChange={setQuery}
-              selectedEventFilter={selectedEventFilter}
-              onSelectedEventFilterChange={setSelectedEventFilter}
-              orderStatusFilter={orderStatusFilter}
-              onOrderStatusFilterChange={setOrderStatusFilter}
-              events={events}
-              totalOrdersCount={orders.length}
-              filteredOrders={filteredOrders}
+              query={workspace.query}
+              onQueryChange={workspace.setQuery}
+              selectedEventFilter={workspace.selectedEventFilter}
+              onSelectedEventFilterChange={workspace.setSelectedEventFilter}
+              orderStatusFilter={workspace.orderStatusFilter}
+              onOrderStatusFilterChange={workspace.setOrderStatusFilter}
+              events={workspace.events}
+              totalOrdersCount={workspace.orders.length}
+              filteredOrders={workspace.filteredOrders}
             />
           )}
 
-          {ready && section === "attendees" && (
+          {workspace.ready && section === "attendees" && (
             <OrganizerAttendeesSection
               eventSlug={eventSlug}
-              activeEvent={activeEvent}
-              events={events}
-              allSessions={allSessions}
-              filteredAttendees={filteredAttendees}
-              selectedEventFilter={selectedEventFilter}
-              onSelectedEventFilterChange={setSelectedEventFilter}
-              attendeeSearch={attendeeSearch}
-              onAttendeeSearchChange={setAttendeeSearch}
-              pendingTicketIds={pendingTicketIds}
-              checkInFeedback={checkInFeedback}
-              onCheckInFeedbackChange={setCheckInFeedback}
-              manualSessionId={manualSessionId}
-              onManualSessionIdChange={setManualSessionId}
-              manualCodeOrQr={manualCodeOrQr}
-              onManualCodeOrQrChange={setManualCodeOrQr}
-              manualReason={manualReason}
-              onManualReasonChange={setManualReason}
-              bypassWindow={bypassWindow}
-              onBypassWindowChange={setBypassWindow}
-              manualSubmitting={manualSubmitting}
-              onManualSubmittingChange={setManualSubmitting}
-              onPerformCheckIn={performCheckIn}
+              activeEvent={workspace.activeEvent}
+              events={workspace.events}
+              allSessions={workspace.allSessions}
+              filteredAttendees={workspace.filteredAttendees}
+              selectedEventFilter={workspace.selectedEventFilter}
+              onSelectedEventFilterChange={workspace.setSelectedEventFilter}
+              attendeeSearch={workspace.attendeeSearch}
+              onAttendeeSearchChange={workspace.setAttendeeSearch}
+              pendingTicketIds={workspace.pendingTicketIds}
+              checkInFeedback={workspace.checkInFeedback}
+              onCheckInFeedbackChange={workspace.setCheckInFeedback}
+              manualSessionId={workspace.manualSessionId}
+              onManualSessionIdChange={workspace.setManualSessionId}
+              manualCodeOrQr={workspace.manualCodeOrQr}
+              onManualCodeOrQrChange={workspace.setManualCodeOrQr}
+              manualReason={workspace.manualReason}
+              onManualReasonChange={workspace.setManualReason}
+              bypassWindow={workspace.bypassWindow}
+              onBypassWindowChange={workspace.setBypassWindow}
+              manualSubmitting={workspace.manualSubmitting}
+              onManualSubmittingChange={workspace.setManualSubmitting}
+              onPerformCheckIn={workspace.performCheckIn}
             />
           )}
 
-          {ready && section === "analytics" && (
+          {workspace.ready && section === "analytics" && (
             <OrganizerAnalyticsSection
-              analytics={analytics}
-              events={events}
-              eventBreakdownMap={eventBreakdownMap}
-              rangeDays={rangeDays}
-              onRangeDaysChange={setRangeDays}
-              selectedEventFilter={selectedEventFilter}
-              onSelectedEventFilterChange={setSelectedEventFilter}
-              paidTicketsSold={paidTicketsSold}
-              paidRevenue={paidRevenue}
-              paidOrdersCount={paidOrdersCount}
-              checkedInCount={checkedInCount}
-              issuedTicketsCount={issuedTicketsCount}
+              analytics={workspace.analytics}
+              events={workspace.events}
+              eventBreakdownMap={workspace.eventBreakdownMap}
+              rangeDays={workspace.rangeDays}
+              onRangeDaysChange={workspace.setRangeDays}
+              selectedEventFilter={workspace.selectedEventFilter}
+              onSelectedEventFilterChange={workspace.setSelectedEventFilter}
+              paidTicketsSold={workspace.paidTicketsSold}
+              paidRevenue={workspace.paidRevenue}
+              paidOrdersCount={workspace.paidOrdersCount}
+              checkedInCount={workspace.checkedInCount}
+              issuedTicketsCount={workspace.issuedTicketsCount}
             />
           )}
 
-          {ready && section === "settings" && (
+          {workspace.ready && section === "settings" && (
             <OrganizerSettingsSection
-              profileName={profileName}
-              onProfileNameChange={setProfileName}
-              profileEmail={profileEmail}
-              onProfileEmailChange={setProfileEmail}
-              profileDescription={profileDescription}
-              onProfileDescriptionChange={setProfileDescription}
-              profileSavedMessage={profileSavedMessage}
-              onSaveProfile={async () => {
-                setError(undefined);
-                setProfileSavedMessage(undefined);
-                try {
-                  const saved = await api<OrganizerProfile>("/api/v1/management/organizers/me", {
-                    method: profile ? "PUT" : "POST",
-                    body: JSON.stringify({
-                      name: profileName,
-                      description: profileDescription,
-                      contactEmail: profileEmail,
-                    }),
-                  });
-                  setProfile(saved);
-                  setProfileSavedMessage("Đã lưu hồ sơ Nhà tổ chức thành công.");
-                } catch (cause) {
-                  setError(messageOf(cause));
-                }
-              }}
+              profileName={workspace.profileName}
+              onProfileNameChange={workspace.setProfileName}
+              profileEmail={workspace.profileEmail}
+              onProfileEmailChange={workspace.setProfileEmail}
+              profileDescription={workspace.profileDescription}
+              onProfileDescriptionChange={workspace.setProfileDescription}
+              profileSavedMessage={workspace.profileSavedMessage}
+              onSaveProfile={workspace.handleSaveProfile}
             />
           )}
         </section>
