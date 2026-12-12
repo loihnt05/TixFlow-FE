@@ -18,7 +18,6 @@ import {
   AlertCircle,
   Lock,
   Calendar,
-  MapPin,
   Bot,
   User,
   Compass,
@@ -26,108 +25,16 @@ import {
   HelpCircle,
   ChevronRight,
 } from "lucide-react";
-
-interface Preview {
-  eventId: string;
-  eventName: string;
-  eventSlug: string;
-  sessionName: string;
-  startsAtUtc: string;
-  sessionId: string;
-  ticketTypeId: string;
-  ticketName: string;
-  quantity: number;
-  seatIds: string[];
-  seats: string[];
-  unitPrice: number;
-  totalAmount: number;
-  currency: string;
-  holdDurationMinutes: number;
-  confirmBeforeUtc: string;
-}
-
-interface Proposal {
-  confirmationToken: string;
-  preview: Preview;
-}
-
-interface Reply {
-  message: string;
-  conversationToken: string;
-  fallback: boolean;
-  proposals: Proposal[];
-  toolsUsed?: string[];
-}
-
-interface Turn {
-  role: string;
-  text: string;
-  timestamp: string;
-  isUser: boolean;
-  isFallback?: boolean;
-  toolsUsed?: string[];
-}
-
-const SUGGESTED_PROMPTS = [
-  {
-    label: "Sự kiện âm nhạc TP.HCM",
-    prompt: "Tìm các sự kiện âm nhạc và concert sắp diễn ra tại TP.HCM",
-    category: "Music",
-  },
-  {
-    label: "Hội nghị AI & Công nghệ",
-    prompt: "Gợi ý các hội nghị về AI, dữ liệu và công nghệ sắp tới",
-    category: "Tech",
-  },
-  {
-    label: "Sự kiện tại Bangkok",
-    prompt: "Tìm các sự kiện triển lãm và fanmeeting nổi bật tại Bangkok",
-    category: "Featured",
-  },
-  {
-    label: "Sự kiện miễn phí",
-    prompt: "Có sự kiện hoặc meetup nào đăng ký miễn phí trong tháng này không?",
-    category: "Free",
-  },
-  {
-    label: "Kiểm tra vé & giá vé",
-    prompt: "Kiểm tra các hạng vé và tình trạng chỗ trống của Vietnam Future Forum 2026",
-    category: "Tickets",
-  },
-  {
-    label: "Chuẩn bị giữ 2 vé",
-    prompt: "Giúp mình chuẩn bị giữ 2 vé cho sự kiện Saigon Indie Music Weekend",
-    category: "Booking",
-  },
-];
-
-const WORKFLOW_STEPS = [
-  {
-    step: "01",
-    title: "Tra cứu & Gợi ý thông minh",
-    description:
-      "Hỏi bằng ngôn ngữ tự nhiên theo tên sự kiện, nghệ sĩ, thành phố, thể loại hoặc khung thời gian bạn rảnh.",
-  },
-  {
-    step: "02",
-    title: "Kiểm tra tồn vé thời gian thực",
-    description:
-      "Trợ lý truy vấn trực tiếp danh mục sự kiện, suất diễn, hạng vé và ghế trống hiện có trên hệ thống.",
-  },
-  {
-    step: "03",
-    title: "Xác nhận giữ vé minh bạch",
-    description:
-      "Xem trước bảng báo giá chi tiết và bấm xác nhận thủ công để khóa vé tạm thời trước khi sang trang thanh toán.",
-  },
-];
-
-function formatTimeRemaining(confirmBeforeUtc: string, nowMs: number): string {
-  const diffSec = Math.max(0, Math.floor((Date.parse(confirmBeforeUtc) - nowMs) / 1000));
-  const mins = Math.floor(diffSec / 60);
-  const secs = diffSec % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
+import {
+  CATEGORY_SHORTCUTS,
+  SUGGESTED_PROMPTS,
+  WORKFLOW_STEPS,
+  formatAssistantMoney,
+  formatTimeRemaining,
+  type Proposal,
+  type Reply,
+  type Turn,
+} from "@/components/assistant/assistant-types";
 
 export default function AssistantPage() {
   const auth = useKeycloakAuth();
@@ -344,9 +251,6 @@ function AssistantChat() {
     setError("");
     setCheckout(undefined);
   }
-
-  const money = (value: number, currency: string) =>
-    new Intl.NumberFormat("vi-VN", { style: "currency", currency }).format(value);
 
   const isCustomer = auth.authenticated && auth.roles.includes("Customer");
 
@@ -858,7 +762,7 @@ function AssistantChat() {
                                   Tổng thanh toán tạm tính
                                 </span>
                                 <p className="text-lg font-extrabold text-[#ef5360]">
-                                  Tổng: {money(p.totalAmount, p.currency)}
+                                  Tổng: {formatAssistantMoney(p.totalAmount, p.currency)}
                                 </p>
                               </div>
                             </div>
@@ -871,7 +775,7 @@ function AssistantChat() {
                                 </span>
                                 <p className="mt-0.5 font-semibold text-[#2B212B]">
                                   {p.ticketName} · {p.quantity} vé ×{" "}
-                                  {money(p.unitPrice, p.currency)}
+                                  {formatAssistantMoney(p.unitPrice, p.currency)}
                                 </p>
                               </div>
 
@@ -1108,14 +1012,7 @@ function AssistantChat() {
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: "Music & Concerts", href: "/events?category=music", icon: "♫" },
-                  { label: "IT & Tech", href: "/events?category=technology", icon: "⌘" },
-                  { label: "Art & Design", href: "/events?category=art", icon: "✿" },
-                  { label: "Business", href: "/events?category=business", icon: "▥" },
-                  { label: "Entertainment", href: "/events?category=entertainment", icon: "◎" },
-                  { label: "Food & Drink", href: "/events?category=food", icon: "◒" },
-                ].map((cat) => (
+                {CATEGORY_SHORTCUTS.map((cat) => (
                   <Link
                     key={cat.label}
                     href={cat.href}
