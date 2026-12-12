@@ -7,30 +7,21 @@ import { ApiError, useApi } from "@/lib/api";
 import { useWaitingRoom } from "@/lib/waiting-room";
 import {
   Sparkles,
-  Send,
-  Ticket,
   ShieldCheck,
   RotateCcw,
   ArrowRight,
-  CheckCircle2,
-  AlertCircle,
-  Lock,
   Bot,
   Compass,
-  Zap,
-  HelpCircle,
-  ChevronRight,
 } from "lucide-react";
-import {
-  CATEGORY_SHORTCUTS,
-  SUGGESTED_PROMPTS,
-  WORKFLOW_STEPS,
-  type Proposal,
-  type Reply,
-  type Turn,
-} from "@/components/assistant/assistant-types";
+import type { Proposal, Reply, Turn } from "@/components/assistant/assistant-types";
 import { AssistantMessageFeed } from "@/components/assistant/assistant-message-feed";
 import { AssistantProposalCards } from "@/components/assistant/assistant-proposal-cards";
+import { AssistantComposer } from "@/components/assistant/assistant-composer";
+import { AssistantSidebar } from "@/components/assistant/assistant-sidebar";
+import {
+  AssistantNonCustomerNotice,
+  AssistantUnauthenticatedCard,
+} from "@/components/assistant/assistant-auth-gate";
 
 export default function AssistantPage() {
   const auth = useKeycloakAuth();
@@ -322,187 +313,12 @@ function AssistantChat() {
           {/* LEFT / MAIN STUDIO COLUMN (8 cols) */}
           <div className="lg:col-span-8">
             {!auth.authenticated ? (
-              /* UNAUTHENTICATED SHOWCASE & SIGN-IN CARD */
-              <div className="overflow-hidden rounded-3xl border border-gray-200/90 bg-white shadow-[0_12px_36px_-8px_rgba(17,15,28,0.08)]">
-                {/* Top Preview Header Bar */}
-                <div className="flex items-center justify-between border-b border-gray-100 bg-gradient-to-r from-[#2B212B] via-[#382738] to-[#2B212B] px-6 py-4 text-white">
-                  <div className="flex items-center gap-3">
-                    <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-[#ef5360] to-[#f8a846] text-white shadow-sm">
-                      <Bot size={19} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold tracking-tight">
-                          TixFlow Booking Assistant
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                          Online
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-white/70">
-                        Hỗ trợ tra cứu lịch diễn, kiểm tra ghế trống &amp; giữ vé tức thì
-                      </p>
-                    </div>
-                  </div>
-                  <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/90">
-                    <Lock size={12} className="text-[#ff858f]" />
-                    Customer Protected
-                  </span>
-                </div>
-
-                <div className="p-6 sm:p-8">
-                  {/* Interactive Demo Conversation Preview */}
-                  <div className="rounded-2xl border border-gray-100 bg-[#FAF9FC] p-4 sm:p-5 space-y-4">
-                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                      <span>Mô phỏng trải nghiệm đặt vé cùng AI</span>
-                      <span>Tự động kiểm tra tồn kho</span>
-                    </div>
-
-                    {/* Sample User Message */}
-                    <div className="flex justify-end">
-                      <div className="max-w-md rounded-2xl rounded-tr-xs bg-gradient-to-r from-[#ef5360] to-[#f26659] px-4 py-3 text-xs sm:text-[13.5px] font-medium text-white shadow-xs">
-                        &ldquo;Tìm giúp mình sự kiện âm nhạc cuối tuần này tại TP.HCM và chuẩn bị 2
-                        vé Standard.&rdquo;
-                      </div>
-                    </div>
-
-                    {/* Sample Assistant Reply + Ticket Preview */}
-                    <div className="flex items-start gap-3">
-                      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#FFEFF0] text-[#ef5360]">
-                        <Sparkles size={16} />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-3">
-                        <div className="rounded-2xl rounded-tl-xs border border-gray-200/80 bg-white p-3.5 text-xs sm:text-[13px] leading-relaxed text-[#2B212B] shadow-2xs">
-                          Mình tìm thấy <strong>Saigon Indie Music Weekend</strong> tại{" "}
-                          <strong>Saigon Riverside Center</strong>. Hạng vé{" "}
-                          <strong>General Admission</strong> hiện còn vé. Mình đã chuẩn bị phiếu giữ
-                          2 vé bên dưới để bạn kiểm tra và xác nhận:
-                        </div>
-
-                        {/* Mini Mock Ticket Voucher */}
-                        <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#ffd2d6] bg-gradient-to-r from-[#fff7f8] to-white p-3.5 sm:flex-row sm:items-center">
-                          <div className="flex items-center gap-3">
-                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#ef5360] text-white">
-                              <Ticket size={18} />
-                            </div>
-                            <div>
-                              <div className="text-xs font-bold text-[#2B212B]">
-                                Saigon Indie Music Weekend · 2 vé General Admission
-                              </div>
-                              <div className="text-[11px] text-gray-500">
-                                Tổng tạm tính: <strong className="text-[#ef5360]">700.000 ₫</strong>{" "}
-                                · Giữ chỗ trong 10 phút sau khi xác nhận
-                              </div>
-                            </div>
-                          </div>
-                          <span className="inline-flex w-fit items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 size={12} />
-                            Sẵn sàng xác nhận
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Sign-In Call-To-Action Box */}
-                  <div className="mt-6 flex flex-col items-center rounded-2xl border border-[#ffd6da] bg-gradient-to-b from-[#fff5f6] to-white p-6 text-center">
-                    <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[#ef5360]/10 text-[#ef5360]">
-                      <Lock size={22} />
-                    </div>
-                    <h2 className="text-lg sm:text-xl font-bold text-[#2B212B]">
-                      Đăng nhập tài khoản để bắt đầu trò chuyện
-                    </h2>
-                    <p className="mt-1.5 max-w-md text-xs sm:text-sm text-gray-600">
-                      Phiên trò chuyện và mã xác nhận giữ vé được bảo mật riêng cho từng tài khoản
-                      Customer trên TixFlow.
-                    </p>
-
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        disabled={!auth.ready}
-                        onClick={() => void auth.login("/assistant")}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ef5360] to-[#f46b55] px-7 py-3 text-sm font-bold text-white shadow-[0_8px_22px_rgba(239,83,96,0.34)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(239,83,96,0.42)] active:scale-95 disabled:opacity-50"
-                      >
-                        <Sparkles size={17} />
-                        <span>Đăng nhập để trò chuyện</span>
-                      </button>
-
-                      <Link
-                        href="/events"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-5 py-3 text-xs sm:text-sm font-semibold text-gray-700 transition-colors hover:border-[#ef5360] hover:text-[#ef5360]"
-                      >
-                        <span>Xem danh sách sự kiện</span>
-                        <ChevronRight size={15} />
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Sample Prompt Chips Preview */}
-                  <div className="mt-6">
-                    <p className="mb-3 text-xs font-bold uppercase tracking-wider text-gray-400">
-                      Các yêu cầu phổ biến bạn có thể hỏi ngay sau khi đăng nhập
-                    </p>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {SUGGESTED_PROMPTS.slice(0, 4).map((item) => (
-                        <button
-                          key={item.label}
-                          type="button"
-                          disabled={!auth.ready}
-                          onClick={() => void auth.login("/assistant")}
-                          className="group flex items-center justify-between gap-2 rounded-xl border border-gray-200/80 bg-white px-3.5 py-2.5 text-left text-xs text-gray-700 transition-all hover:border-[#ef5360]/50 hover:bg-[#fff8f8]"
-                        >
-                          <span className="truncate font-medium group-hover:text-[#ef5360]">
-                            &ldquo;{item.prompt}&rdquo;
-                          </span>
-                          <ChevronRight
-                            size={14}
-                            className="shrink-0 text-gray-400 group-hover:text-[#ef5360]"
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <AssistantUnauthenticatedCard
+                authReady={auth.ready}
+                onLogin={() => void auth.login("/assistant")}
+              />
             ) : !auth.roles.includes("Customer") ? (
-              /* NON-CUSTOMER ROLE NOTICE CARD */
-              <div className="overflow-hidden rounded-3xl border border-amber-200 bg-white p-7 sm:p-9 shadow-sm">
-                <div className="flex items-start gap-4">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
-                    <AlertCircle size={24} />
-                  </div>
-                  <div className="space-y-2">
-                    <span className="inline-flex items-center rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800">
-                      Giới hạn quyền truy cập
-                    </span>
-                    <p role="alert" className="text-lg font-bold text-[#2B212B]">
-                      Trợ lý đặt vé dành cho tài khoản Customer.
-                    </p>
-                    <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                      Tài khoản hiện tại của bạn đang đăng nhập với vai trò quản trị / nhà tổ chức.
-                      Để sử dụng trợ lý giữ vé và thanh toán, vui lòng chuyển sang tài khoản khách
-                      hàng (Customer) hoặc duyệt trực tiếp danh mục sự kiện.
-                    </p>
-                    <div className="pt-3 flex flex-wrap gap-3">
-                      <Link
-                        href="/events"
-                        className="inline-flex items-center gap-2 rounded-full bg-[#ef5360] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs hover:bg-[#ec3746]"
-                      >
-                        <span>Khám phá Sự kiện</span>
-                        <ArrowRight size={15} />
-                      </Link>
-                      <Link
-                        href="/organizer"
-                        className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-gray-700 hover:border-[#ef5360] hover:text-[#ef5360]"
-                      >
-                        <span>Về trang Organizer</span>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <AssistantNonCustomerNotice />
             ) : (
               /* AUTHENTICATED CUSTOMER AI CHAT WORKSPACE */
               <div className="flex flex-col overflow-hidden rounded-3xl border border-gray-200/90 bg-white shadow-[0_14px_40px_-10px_rgba(17,15,28,0.09)]">
@@ -567,187 +383,22 @@ function AssistantChat() {
                   onDismissAll={() => setProposals([])}
                 />
 
-                {/* Checkout Hold Confirmed Banner */}
-                {checkout && (
-                  <div className="border-t border-emerald-200 bg-emerald-50/90 px-5 py-4 sm:px-6">
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <div className="flex items-center gap-3">
-                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
-                          <CheckCircle2 size={18} />
-                        </div>
-                        <div>
-                          <p className="text-xs sm:text-sm font-bold text-emerald-950">
-                            Vé của bạn đã được giữ thành công!
-                          </p>
-                          <p className="text-[11px] text-emerald-700">
-                            Hoàn tất thanh toán trước khi hết thời gian giữ vé.
-                          </p>
-                        </div>
-                      </div>
-
-                      <Link
-                        href={checkout}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-[#ef5360] px-6 py-2.5 text-xs sm:text-sm font-bold text-white shadow-sm transition-all hover:bg-[#ec3746]"
-                      >
-                        <span>Tiếp tục thanh toán</span>
-                        <ArrowRight size={15} />
-                      </Link>
-                    </div>
-                  </div>
-                )}
-
-                {/* Error Alert Banner */}
-                {error && (
-                  <div className="border-t border-red-200 bg-red-50 px-5 py-3 sm:px-6">
-                    <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-red-700">
-                      <AlertCircle size={16} className="shrink-0" />
-                      <p role="alert">{error}</p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Message Composer Form */}
-                <form
+                {/* Hold Confirmed Banner, Error Banner, and Composer Form */}
+                <AssistantComposer
+                  message={message}
+                  onMessageChange={setMessage}
+                  busy={busy}
+                  checkout={checkout}
+                  error={error}
                   onSubmit={send}
-                  className="border-t border-gray-200/80 bg-white p-4 sm:p-5"
-                >
-                  <label className="sr-only" htmlFor="assistant-message">
-                    Tin nhắn
-                  </label>
-                  <div className="flex items-end gap-3 rounded-2xl border border-gray-200 bg-[#FAF9FC] p-2.5 transition-all focus-within:border-[#ef5360] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(239,83,96,0.12)]">
-                    <textarea
-                      id="assistant-message"
-                      required
-                      maxLength={2000}
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      placeholder="Ví dụ: Tìm sự kiện âm nhạc tại TP.HCM hoặc kiểm tra giá vé..."
-                      rows={2}
-                      disabled={busy}
-                      className="min-w-0 flex-1 resize-none border-none bg-transparent px-2 py-1 text-xs sm:text-sm text-[#2B212B] placeholder:text-gray-400 focus:outline-none"
-                    />
-
-                    <button
-                      type="submit"
-                      disabled={busy || !message.trim()}
-                      aria-label="Gửi tin nhắn"
-                      className="inline-flex h-10 w-10 sm:h-11 sm:w-auto sm:px-5 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#ef5360] text-xs sm:text-sm font-bold text-white shadow-[0_4px_12px_rgba(239,83,96,0.28)] transition-all hover:bg-[#ec3746] disabled:opacity-45"
-                    >
-                      <Send size={17} />
-                      <span className="hidden sm:inline">Gửi</span>
-                    </button>
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-gray-400">
-                    <span>Nhấn Enter để gửi · Shift + Enter để xuống dòng</span>
-                    <span>{message.length} / 2000 ký tự</span>
-                  </div>
-                </form>
+                  onKeyDown={handleKeyDown}
+                />
               </div>
             )}
           </div>
 
           {/* RIGHT SIDEBAR COLUMN (4 cols) — Workflow, Guardrails & Quick Discovery */}
-          <aside className="space-y-5 lg:col-span-4">
-            {/* Card 1: 3-Step Booking Workflow */}
-            <div className="rounded-3xl border border-gray-200/85 bg-white p-6 shadow-[0_4px_20px_rgba(17,15,28,0.05)]">
-              <div className="mb-4 flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#FFEFF0] text-[#ef5360]">
-                  <Zap size={16} />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-[#2B212B]">Quy trình đặt vé thông minh</h2>
-                  <p className="text-[11px] text-gray-500">Nhanh chóng, chính xác &amp; minh bạch</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {WORKFLOW_STEPS.map((item) => (
-                  <div
-                    key={item.step}
-                    className="flex items-start gap-3 rounded-2xl border border-gray-100 bg-[#FAF9FC] p-3.5"
-                  >
-                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#ef5360] text-[11px] font-extrabold text-white">
-                      {item.step}
-                    </span>
-                    <div>
-                      <h3 className="text-xs font-bold text-[#2B212B]">{item.title}</h3>
-                      <p className="mt-1 text-[11.5px] leading-relaxed text-gray-600">
-                        {item.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Card 2: Security & Human-in-the-Loop Guarantee */}
-            <div className="rounded-3xl border border-[#f3d5ce] bg-gradient-to-br from-[#fff5f6] via-white to-[#fff9f2] p-6 shadow-2xs">
-              <div className="mb-3.5 flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-100 text-emerald-700">
-                  <ShieldCheck size={17} />
-                </span>
-                <div>
-                  <h2 className="text-sm font-bold text-[#2B212B]">Bảo mật &amp; Kiểm soát</h2>
-                  <p className="text-[11px] text-gray-500">Chuẩn an toàn giao dịch TixFlow</p>
-                </div>
-              </div>
-
-              <ul className="space-y-2.5 text-xs text-gray-600">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600" />
-                  <span>
-                    <strong>Không tự động giữ vé:</strong> AI chỉ tra cứu và lập bảng tạm tính; vé
-                    chỉ được khóa khi bạn nhấn nút xác nhận.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600" />
-                  <span>
-                    <strong>Chống tạo đơn trùng:</strong> Mỗi đề xuất giữ vé được gắn chữ ký số
-                    (Idempotency Nonce) gắn riêng với tài khoản của bạn.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-600" />
-                  <span>
-                    <strong>Bảo vệ giá vé:</strong> Nếu giá vé thay đổi trước lúc xác nhận, hệ thống
-                    sẽ cảnh báo ngay thay vì tự động trừ tiền.
-                  </span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Card 3: Quick Event Category Shortcuts */}
-            <div className="rounded-3xl border border-gray-200/85 bg-white p-6 shadow-2xs">
-              <div className="mb-3.5 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <HelpCircle size={15} className="text-[#ef5360]" />
-                  <h2 className="text-sm font-bold text-[#2B212B]">Danh mục sự kiện nổi bật</h2>
-                </div>
-                <Link
-                  href="/events"
-                  className="text-xs font-semibold text-[#ef5360] hover:underline"
-                >
-                  Tất cả
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {CATEGORY_SHORTCUTS.map((cat) => (
-                  <Link
-                    key={cat.label}
-                    href={cat.href}
-                    className="flex items-center gap-2 rounded-xl border border-gray-100 bg-[#FAF9FC] px-3 py-2 text-xs font-medium text-gray-700 transition-all hover:border-[#ef5360]/40 hover:bg-[#FFF5F6] hover:text-[#ef5360]"
-                  >
-                    <span className="text-[#ef5360]">{cat.icon}</span>
-                    <span className="truncate">{cat.label}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </aside>
+          <AssistantSidebar />
         </div>
       </section>
     </main>
