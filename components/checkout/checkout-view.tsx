@@ -2,33 +2,24 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ShieldCheck,
-  CreditCard,
-  Building2,
-  Wallet,
-  LockKeyhole,
-  CheckCircle2,
-  Ticket,
-  Calendar,
-  MapPin,
-  Tag,
-} from "lucide-react";
 import type { Event, TicketType } from "@/lib/mock/events";
 import { useKeycloakAuth } from "@/components/auth-provider";
 import { useApi, type CurrentUser } from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { useWaitingRoom } from "@/lib/waiting-room";
 import { WaitingRoomPanel } from "@/components/checkout/waiting-room-panel";
-import { formatTicketMoney } from "@/components/events/ticketing/format-utils";
 import {
   CheckoutAttendeeSection,
   CheckoutHeader,
   type AttendeeField,
   type AttendeeInfo,
 } from "@/components/checkout/checkout-attendee-section";
-
-type Payment = "card" | "bank" | "wallet";
+import {
+  CheckoutPaymentSection,
+  type MockPaymentOutcome,
+  type PaymentMethod,
+} from "@/components/checkout/checkout-payment-section";
+import { CheckoutOrderSummary } from "@/components/checkout/checkout-order-summary";
 
 interface CheckoutViewProps {
   event: Event;
@@ -66,8 +57,8 @@ export function CheckoutView({
   const router = useRouter();
   const auth = useKeycloakAuth();
   const api = useApi();
-  const [payment, setPayment] = useState<Payment>("card");
-  const [mockOutcome, setMockOutcome] = useState<"Succeeded" | "Failed" | "Timeout">("Succeeded");
+  const [payment, setPayment] = useState<PaymentMethod>("card");
+  const [mockOutcome, setMockOutcome] = useState<MockPaymentOutcome>("Succeeded");
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string>();
   const [serverTotal, setServerTotal] = useState<number>();
@@ -479,257 +470,51 @@ export function CheckoutView({
             />
 
             {/* 2. Payment Method (shown for paid orders or backend hold orders) */}
-            {!isFreeRegistration || Boolean(sessionId) ? (
-              <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-2xs sm:p-6">
-                <div className="mb-4 flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#ef5360] text-xs font-bold text-white">
-                    2
-                  </span>
-                  <h2 className="text-base font-bold text-[#2B212B]">
-                    Select Payment Method
-                  </h2>
-                </div>
-
-                <div className="space-y-3">
-                  {[
-                    {
-                      id: "card",
-                      name: "Credit / Debit Card",
-                      desc: "Visa, Mastercard, JCB (No extra processing fees)",
-                      icon: CreditCard,
-                    },
-                    {
-                      id: "bank",
-                      name: "Bank Transfer / PromptPay / QR Code",
-                      desc: "Scan QR code with any major banking app",
-                      icon: Building2,
-                    },
-                    {
-                      id: "wallet",
-                      name: "e-Wallet (MoMo, ZaloPay, TrueMoney, WeChat Pay, Alipay)",
-                      desc: "Pay conveniently via your mobile wallet",
-                      icon: Wallet,
-                    },
-                  ].map((pm) => {
-                    const Icon = pm.icon;
-                    const isSelected = payment === pm.id;
-                    return (
-                      <label
-                        key={pm.id}
-                        className={`flex cursor-pointer items-center gap-3.5 rounded-xl border p-4 transition-all ${
-                          isSelected
-                            ? "border-[#ef5360] bg-[#FFEFF0]/40 ring-1 ring-[#ef5360]/30"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="payment"
-                          value={pm.id}
-                          checked={isSelected}
-                          onChange={() => setPayment(pm.id as Payment)}
-                          className="accent-[#ef5360]"
-                        />
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700">
-                          <Icon size={20} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <span className="block text-xs font-bold text-[#2B212B] sm:text-sm">
-                            {pm.name}
-                          </span>
-                          <span className="mt-0.5 block text-[11px] text-gray-500">
-                            {pm.desc}
-                          </span>
-                        </div>
-                        {isSelected && (
-                          <CheckCircle2
-                            size={18}
-                            className="shrink-0 fill-[#ef5360] text-white"
-                          />
-                        )}
-                      </label>
-                    );
-                  })}
-                </div>
-
-                <label className="mt-4 block text-xs font-semibold text-gray-700">
-                  Payment Simulation (Sandbox)
-                  <select
-                    value={mockOutcome}
-                    onChange={(event) =>
-                      setMockOutcome(event.target.value as typeof mockOutcome)
-                    }
-                    className="mt-1.5 block w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="Succeeded">Payment Succeeded</option>
-                    <option value="Failed">Payment Declined</option>
-                    <option value="Timeout">Timeout, can retry</option>
-                  </select>
-                </label>
-
-                <div className="mt-4 flex items-center gap-2 rounded-xl bg-gray-50 p-3 text-[11px] text-gray-500">
-                  <LockKeyhole size={14} className="shrink-0 text-gray-400" />
-                  <span>
-                    Mock Sandbox — no actual charges are incurred. Digital tickets will
-                    be issued in your account upon order completion.
-                  </span>
-                </div>
-              </section>
-            ) : (
-              <section className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5 text-xs text-emerald-800">
-                <div className="flex items-center gap-2 font-bold">
-                  <CheckCircle2 size={16} className="text-emerald-600" />
-                  <span>Free Event Registration — No Payment Required</span>
-                </div>
-                <p className="mt-1 text-emerald-700/90">
-                  Click Confirm Registration to receive your instant QR entry badge.
-                </p>
-              </section>
-            )}
+            <CheckoutPaymentSection
+              showPaymentMethods={!isFreeRegistration || Boolean(sessionId)}
+              payment={payment}
+              onPaymentChange={setPayment}
+              mockOutcome={mockOutcome}
+              onMockOutcomeChange={setMockOutcome}
+            />
           </div>
 
           {/* Right Sticky Order Summary */}
-          <aside className="h-fit space-y-4 lg:sticky lg:top-24">
-            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
-              <h3 className="text-base font-bold text-[#2B212B]">
-                {isFreeRegistration ? "Registration" : "Order Summary"}
-              </h3>
-
-              {/* Event Card preview */}
-              <div className="mt-4 flex gap-3 border-b border-gray-100 pb-4">
-                <img
-                  src={event.thumbnailImage}
-                  alt={event.title}
-                  className="h-20 w-16 shrink-0 rounded-lg object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <h4 className="line-clamp-2 text-xs font-bold text-[#2B212B] sm:text-sm">
-                    {event.title}
-                  </h4>
-                  {roundLabel && (
-                    <div className="mt-1 flex items-center gap-1 text-[11px] text-gray-500">
-                      <Calendar size={11} className="text-[#ef5360]" />
-                      <span>{roundLabel}</span>
-                    </div>
-                  )}
-                  {zoneLabel && (
-                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500">
-                      <MapPin size={11} className="text-[#ef5360]" />
-                      <span>
-                        Zone {zoneLabel}
-                        {seatLabels && seatLabels.length > 0
-                          ? ` (${seatLabels.join(", ")})`
-                          : ""}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Selected Line Items */}
-              <div className="space-y-2 border-b border-gray-100 py-4 text-xs text-gray-700">
-                {cartLines.map((line) => (
-                  <div
-                    key={line.ticket.id}
-                    className="flex items-start justify-between gap-2"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Ticket size={12} className="shrink-0 text-[#ef5360]" />
-                      <span>
-                        {line.quantity} × {line.ticket.name}
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-semibold">
-                      {line.ticket.price === 0
-                        ? "FREE"
-                        : formatTicketMoney(
-                            line.ticket.price * line.quantity,
-                            currency,
-                            { zeroAsNumber: true }
-                          )}
-                    </span>
-                  </div>
-                ))}
-
-                {addonsLabel && (
-                  <div className="pl-4 text-[11px] text-gray-500">+ {addonsLabel}</div>
-                )}
-
-                {appliedPromoRule && discountAmount > 0 && (
-                  <div className="flex items-center justify-between pt-1 font-semibold text-emerald-600">
-                    <span className="inline-flex items-center gap-1">
-                      <Tag size={12} />
-                      Promo ({appliedPromoRule.code})
-                    </span>
-                    <span>
-                      -{formatTicketMoney(discountAmount, currency, { zeroAsNumber: true })}
-                    </span>
-                  </div>
-                )}
-
-                {isVatExclusive && exclusiveVatAmount > 0 && (
-                  <div className="flex items-center justify-between pt-1 text-gray-500">
-                    <span>VAT ({Math.round(vatRate * 100)}%)</span>
-                    <span>
-                      {formatTicketMoney(exclusiveVatAmount, currency, { zeroAsNumber: true })}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Grand Total */}
-              <div className="mt-4 flex items-center justify-between rounded-xl bg-[#FFF0F1] px-4 py-3">
-                <span className="text-sm font-bold text-[#ef5360]">Grand Total</span>
-                <span className="text-base font-black text-[#ef5360]">
-                  {isFreeRegistration
-                    ? "FREE"
-                    : formatTicketMoney(displayedTotal, currency, {
-                        zeroAsNumber: true,
-                      })}
-                </span>
-              </div>
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={
-                  submitting || (Boolean(existingHoldId) && (!holdReady || timeLeft <= 0)) ||
-                  (hasBackendUuid && auth.authenticated && !existingHoldId && !createdHold && !holdAttempted &&
-                    !["direct", "admitted"].includes(waitingRoom.phase))
-                }
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-[#ef5360] py-3.5 text-xs font-bold text-white shadow-md transition-all hover:bg-[#ec3746] hover:shadow-lg active:scale-98 sm:text-sm"
-              >
-                <LockKeyhole size={16} />
-                <span>
-                  {submitting
-                    ? "Processing…"
-                    : hasBackendUuid && auth.authenticated && !existingHoldId && !createdHold && !holdAttempted &&
-                        !["direct", "admitted"].includes(waitingRoom.phase)
-                      ? "Đang chờ lượt giữ vé"
-                    : isFreeRegistration
-                      ? "Confirm Registration"
-                      : `Confirm & Pay · ${formatTicketMoney(displayedTotal, currency, {
-                          zeroAsNumber: true,
-                        })}`}
-                </span>
-              </button>
-
-              <p className="mt-4 text-center text-[11px] text-gray-400">
-                By confirming, you agree to TixFlow Terms of Service and Event Admission
-                Rules.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-2xs">
-              <div className="flex items-center gap-2 text-xs font-semibold text-gray-700">
-                <ShieldCheck size={16} className="text-emerald-500" />
-                <span>Security Guarantee</span>
-              </div>
-              <p className="mt-1 text-[11px] text-gray-500">
-                All transactions are encrypted with 256-bit bank-grade SSL security.
-              </p>
-            </div>
-          </aside>
+          <CheckoutOrderSummary
+            event={event}
+            cartLines={cartLines}
+            currency={currency}
+            roundLabel={roundLabel}
+            zoneLabel={zoneLabel}
+            seatLabels={seatLabels}
+            addonsLabel={addonsLabel}
+            appliedPromoRule={appliedPromoRule}
+            discountAmount={discountAmount}
+            isVatExclusive={isVatExclusive}
+            vatRate={vatRate}
+            exclusiveVatAmount={exclusiveVatAmount}
+            displayedTotal={displayedTotal}
+            isFreeRegistration={isFreeRegistration}
+            submitting={submitting}
+            waitingForTurn={
+              hasBackendUuid &&
+              auth.authenticated &&
+              !existingHoldId &&
+              !createdHold &&
+              !holdAttempted &&
+              !["direct", "admitted"].includes(waitingRoom.phase)
+            }
+            submitDisabled={
+              submitting ||
+              (Boolean(existingHoldId) && (!holdReady || timeLeft <= 0)) ||
+              (hasBackendUuid &&
+                auth.authenticated &&
+                !existingHoldId &&
+                !createdHold &&
+                !holdAttempted &&
+                !["direct", "admitted"].includes(waitingRoom.phase))
+            }
+          />
         </form>
       </div>
     </main>
