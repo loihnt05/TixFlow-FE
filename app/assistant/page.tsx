@@ -5,21 +5,17 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useKeycloakAuth } from "@/components/auth-provider";
 import { ApiError, useApi } from "@/lib/api";
 import { useWaitingRoom } from "@/lib/waiting-room";
-import { WaitingRoomPanel } from "@/components/checkout/waiting-room-panel";
 import {
   Sparkles,
   Send,
   Ticket,
   ShieldCheck,
-  Clock,
   RotateCcw,
   ArrowRight,
   CheckCircle2,
   AlertCircle,
   Lock,
-  Calendar,
   Bot,
-  User,
   Compass,
   Zap,
   HelpCircle,
@@ -29,12 +25,12 @@ import {
   CATEGORY_SHORTCUTS,
   SUGGESTED_PROMPTS,
   WORKFLOW_STEPS,
-  formatAssistantMoney,
-  formatTimeRemaining,
   type Proposal,
   type Reply,
   type Turn,
 } from "@/components/assistant/assistant-types";
+import { AssistantMessageFeed } from "@/components/assistant/assistant-message-feed";
+import { AssistantProposalCards } from "@/components/assistant/assistant-proposal-cards";
 
 export default function AssistantPage() {
   const auth = useKeycloakAuth();
@@ -551,298 +547,25 @@ function AssistantChat() {
                 </div>
 
                 {/* Chat Log Stream */}
-                <div
-                  role="log"
-                  aria-live="polite"
-                  className="max-h-[540px] min-h-[380px] overflow-y-auto bg-[#FAF9FC] p-5 sm:p-6 space-y-5"
-                >
-                  {turns.length === 0 && (
-                    <div className="space-y-5">
-                      {/* Welcome Greeting Bubble */}
-                      <div className="flex items-start gap-3.5">
-                        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#ef5360] to-[#f8a846] text-white shadow-xs">
-                          <Sparkles size={17} />
-                        </div>
-                        <div className="flex-1 rounded-2xl rounded-tl-xs border border-gray-200/80 bg-white p-5 shadow-2xs">
-                          <div className="mb-1 flex items-center gap-2">
-                            <span className="text-xs font-bold text-[#ef5360]">
-                              TixFlow Assistant
-                            </span>
-                            <span className="text-[11px] text-gray-400">Trợ lý đặt vé AI</span>
-                          </div>
-                          <p className="text-sm leading-relaxed text-[#2B212B]">
-                            Bạn muốn tham gia sự kiện nào? Hãy cho mình biết tên, địa điểm hoặc
-                            ngày bạn muốn đi.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Quick Starter Prompt Grid */}
-                      <div className="pl-0 sm:pl-12">
-                        <p className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                          Gợi ý câu hỏi nhanh — bấm để gửi ngay
-                        </p>
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                          {SUGGESTED_PROMPTS.map((item) => (
-                            <button
-                              key={item.label}
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void submitMessage(item.prompt)}
-                              className="group flex flex-col justify-between rounded-2xl border border-gray-200/85 bg-white p-3.5 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ef5360]/50 hover:shadow-md disabled:opacity-50"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center rounded-full bg-[#FFEFF0] px-2.5 py-0.5 text-[10px] font-bold text-[#ef5360]">
-                                  {item.category}
-                                </span>
-                                <ArrowRight
-                                  size={13}
-                                  className="text-gray-300 transition-transform group-hover:translate-x-0.5 group-hover:text-[#ef5360]"
-                                />
-                              </div>
-                              <p className="mt-2 text-xs font-semibold text-[#2B212B] group-hover:text-[#ef5360]">
-                                {item.label}
-                              </p>
-                              <p className="mt-0.5 line-clamp-1 text-[11px] text-gray-500">
-                                {item.prompt}
-                              </p>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {turns.map((t, i) => (
-                    <div
-                      key={i}
-                      className={`flex items-start gap-3 ${
-                        t.isUser ? "flex-row-reverse" : "flex-row"
-                      }`}
-                    >
-                      {/* Avatar */}
-                      <div
-                        className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl text-white shadow-2xs ${
-                          t.isUser
-                            ? "bg-[#2B212B]"
-                            : t.isFallback
-                              ? "bg-amber-500"
-                              : "bg-gradient-to-br from-[#ef5360] to-[#f8a846]"
-                        }`}
-                      >
-                        {t.isUser ? <User size={15} /> : <Sparkles size={15} />}
-                      </div>
-
-                      {/* Message Bubble */}
-                      <div
-                        className={`max-w-[85%] rounded-2xl p-4 shadow-2xs ${
-                          t.isUser
-                            ? "rounded-tr-xs bg-gradient-to-r from-[#ef5360] to-[#f26457] text-white"
-                            : t.isFallback
-                              ? "rounded-tl-xs border border-amber-200 bg-amber-50/70 text-[#2B212B]"
-                              : "rounded-tl-xs border border-gray-200/85 bg-white text-[#2B212B]"
-                        }`}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between gap-4">
-                          <p
-                            className={`text-xs font-bold ${
-                              t.isUser
-                                ? "text-white/95"
-                                : t.isFallback
-                                  ? "text-amber-800"
-                                  : "text-[#ef5360]"
-                            }`}
-                          >
-                            {t.role}
-                          </p>
-                          <span
-                            className={`text-[10px] ${
-                              t.isUser ? "text-white/75" : "text-gray-400"
-                            }`}
-                          >
-                            {t.timestamp}
-                          </span>
-                        </div>
-
-                        <p className="whitespace-pre-wrap break-words text-xs sm:text-[13.5px] leading-relaxed">
-                          {t.text}
-                        </p>
-
-                        {t.toolsUsed && t.toolsUsed.length > 0 && (
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-2">
-                            <span className="text-[10px] font-medium text-gray-400">
-                              Đã tra cứu:
-                            </span>
-                            {t.toolsUsed.map((tool, idx) => (
-                              <span
-                                key={`${tool}-${idx}`}
-                                className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600"
-                              >
-                                {tool}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-
-                  {busy && (
-                    <div className="flex items-center gap-3">
-                      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#ef5360] to-[#f8a846] text-white">
-                        <Sparkles size={15} className="animate-spin" />
-                      </div>
-                      <div className="inline-flex items-center gap-2.5 rounded-2xl rounded-tl-xs border border-gray-200 bg-white px-4 py-3 shadow-2xs">
-                        <span className="flex gap-1">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#ef5360] animate-bounce" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#ef5360] animate-bounce [animation-delay:150ms]" />
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#ef5360] animate-bounce [animation-delay:300ms]" />
-                        </span>
-                        <p role="status" className="text-xs font-medium text-gray-600">
-                          Đang xử lý…
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <div ref={chatEndRef} />
-                </div>
+                <AssistantMessageFeed
+                  turns={turns}
+                  busy={busy}
+                  chatEndRef={chatEndRef}
+                  onSelectPrompt={(prompt) => void submitMessage(prompt)}
+                />
 
                 {/* Proposal / Hold Confirmation Boarding-Pass Cards */}
-                {proposals.length > 0 && (
-                  <div className="border-t border-rose-100 bg-gradient-to-b from-[#fff5f6] to-white p-5 sm:p-6 space-y-4">
-                    <WaitingRoomPanel {...waitingRoom} />
-                    {proposals.map((proposal) => {
-                      const p = proposal.preview;
-                      const expired = now >= Date.parse(p.confirmBeforeUtc);
-                      const selected = activeSessionId === p.sessionId;
-                      const ready = selected && ["direct", "admitted"].includes(waitingRoom.phase);
-                      const canRetry = attemptedConfirmations.includes(proposal.confirmationToken);
-                      const countdown = formatTimeRemaining(p.confirmBeforeUtc, now);
-
-                      return (
-                        <section
-                          key={proposal.confirmationToken}
-                          aria-label="Xác nhận giữ vé"
-                          className="relative overflow-hidden rounded-2xl border-2 border-[#ef5360]/35 bg-white shadow-[0_10px_28px_rgba(239,83,96,0.12)]"
-                        >
-                          {/* Ticket Header Strip */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-[#ef5360] to-[#f46b55] px-5 py-3 text-white">
-                            <h2 className="flex items-center gap-2 text-sm sm:text-base font-bold">
-                              <Ticket size={18} />
-                              <span>Kiểm tra lựa chọn</span>
-                            </h2>
-
-                            <div className="inline-flex items-center gap-1.5 rounded-full bg-black/20 px-3 py-1 text-xs font-semibold">
-                              <Clock size={13} />
-                              <span>
-                                {expired ? "Đã hết hạn" : `Còn ${countdown} để xác nhận`}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Ticket Body */}
-                          <div className="p-5 space-y-4">
-                            <div className="flex flex-col justify-between gap-4 border-b border-dashed border-gray-200 pb-4 sm:flex-row sm:items-center">
-                              <div>
-                                <p className="text-base sm:text-lg font-extrabold text-[#2B212B]">
-                                  {p.eventName}
-                                </p>
-                                <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm text-gray-600">
-                                  <Calendar size={14} className="text-[#ef5360] shrink-0" />
-                                  <span>
-                                    {p.sessionName} ·{" "}
-                                    {new Date(p.startsAtUtc).toLocaleString("vi-VN")}
-                                  </span>
-                                </p>
-                              </div>
-
-                              <div className="rounded-xl bg-[#FFF5F6] px-4 py-2.5 text-left sm:text-right border border-[#ffd6da]">
-                                <span className="text-[11px] font-medium text-gray-500">
-                                  Tổng thanh toán tạm tính
-                                </span>
-                                <p className="text-lg font-extrabold text-[#ef5360]">
-                                  Tổng: {formatAssistantMoney(p.totalAmount, p.currency)}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Ticket Breakdown Grid */}
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs sm:text-sm">
-                              <div className="rounded-xl bg-gray-50 p-3">
-                                <span className="text-[11px] font-semibold uppercase text-gray-400">
-                                  Hạng vé &amp; Số lượng
-                                </span>
-                                <p className="mt-0.5 font-semibold text-[#2B212B]">
-                                  {p.ticketName} · {p.quantity} vé ×{" "}
-                                  {formatAssistantMoney(p.unitPrice, p.currency)}
-                                </p>
-                              </div>
-
-                              <div className="rounded-xl bg-gray-50 p-3">
-                                <span className="text-[11px] font-semibold uppercase text-gray-400">
-                                  Thời gian giữ chỗ
-                                </span>
-                                <p className="mt-0.5 font-semibold text-[#2B212B]">
-                                  Giữ trong {p.holdDurationMinutes} phút kể từ lúc xác nhận thành
-                                  công.
-                                </p>
-                              </div>
-                            </div>
-
-                            {p.seats.length > 0 && (
-                              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-xs sm:text-sm">
-                                <p className="font-semibold text-[#2B212B]">
-                                  Ghế: {p.seats.join(", ")}
-                                </p>
-                              </div>
-                            )}
-
-                            <p className="text-xs text-gray-500">
-                              Xác nhận trước{" "}
-                              {new Date(p.confirmBeforeUtc).toLocaleTimeString("vi-VN")}. Tồn vé có
-                              thể thay đổi.
-                            </p>
-
-                            {/* Actions */}
-                            <div className="flex flex-wrap items-center gap-3 pt-1">
-                              <button
-                                type="button"
-                                disabled={busy || (selected && (expired || (!ready && !canRetry)))}
-                                onClick={() => void confirm(proposal)}
-                                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#ef5360] px-6 py-2.5 text-xs sm:text-sm font-bold text-white shadow-[0_6px_18px_rgba(239,83,96,0.3)] transition-all hover:bg-[#ec3746] disabled:opacity-50"
-                              >
-                                <CheckCircle2 size={16} />
-                                <span>
-                                  {!selected ? "Chọn suất diễn này" : expired
-                                    ? "Bản xác nhận đã hết hạn — hãy chọn lại"
-                                    : canRetry && !ready ? "Kiểm tra lại kết quả" : ready ? "Xác nhận giữ vé" : "Đang chờ lượt"}
-                                </span>
-                              </button>
-
-                              {selected && expired && ready && (
-                                <button type="button" disabled={busy}
-                                  onClick={() => void refreshProposal(proposal)}
-                                  className="rounded-full border border-[#ef5360] bg-white px-5 py-2.5 text-xs font-semibold text-[#ef5360]">
-                                  Làm mới đề xuất
-                                </button>
-                              )}
-
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => setProposals([])}
-                                className="rounded-full border border-gray-200 bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50"
-                              >
-                                Bỏ lựa chọn
-                              </button>
-                            </div>
-                          </div>
-                        </section>
-                      );
-                    })}
-                  </div>
-                )}
+                <AssistantProposalCards
+                  proposals={proposals}
+                  now={now}
+                  activeSessionId={activeSessionId}
+                  attemptedConfirmations={attemptedConfirmations}
+                  busy={busy}
+                  waitingRoom={waitingRoom}
+                  onConfirm={confirm}
+                  onRefresh={refreshProposal}
+                  onDismissAll={() => setProposals([])}
+                />
 
                 {/* Checkout Hold Confirmed Banner */}
                 {checkout && (
